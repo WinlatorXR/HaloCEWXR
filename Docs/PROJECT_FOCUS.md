@@ -388,8 +388,18 @@ From the README and `TODO.txt`:
 * The `Emulated-VR` build configuration and `VR/VREmulator.*` are dead code
 * Per-weapon haptic strengths are plumbed through `config.txt` but the ConfTool's UI for them is
   commented out as a future feature
-* Multiplayer is listed in the README as an update in progress, though nothing in the fork's diff
-  suggests a dedicated implementation
+* **Multiplayer fix — implemented, but not yet tested.** A selective port of upstream PR #153
+  landed in `df6a9e5`: local-player resolution, projectile ownership isolation, multiplayer
+  movement basis, and Halo Coop Evolved duplicate-projectile compatibility. It adds no new files
+  and no new config, and it builds clean in Release x86. Scope and rationale:
+  `Docs/Completed/`.
+* **Runtime testing is the next step, and it has not happened yet.** The port has only been built
+  and code-reviewed, so treat multiplayer as unverified until a real two-player LAN session
+  confirms: the correct local player resolves on both the host and a joined client, movement
+  direction is right for every `HandRelativeMovement` value, remote players' shots (including a
+  Warthog gunner or passenger) are not relocated onto the local VR hands, and no duplicate
+  projectiles appear on an official Coop Evolved map. Full checklist:
+  `Docs/Completed/CURRENT_MP_PROGRESS.md`.
 
 ## Source layout
 
@@ -416,6 +426,7 @@ Tools/ConfTool/      HWXR_ConfEdit — config + marker file editor
 ThirdParty/          MinHook (submodule), OpenVR (unused), stb, alsoft.ini, chimera.ini, config.txt
 Extras/              Fonts, Images, vestigial OpenVR binding files
 Docs/                This file
+Docs/Completed/      Archived multiplayer port (MULTIPLAYER_UPDATE_PLAN + CURRENT_MP_PROGRESS)
 initinstall.bat      Sets HALOCEVR_DIR/HALOCEVR_EXE for debugger auto-launch
 makerelease.bat      Packs HaloCEVR.zip for distribution
 TODO.txt             Working notes, checked-off items and open problems
