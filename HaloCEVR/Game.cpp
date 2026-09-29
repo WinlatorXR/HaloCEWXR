@@ -24,6 +24,41 @@
 #include "UI/UIRenderer.h"
 #include "Helpers/Version.h"
 
+namespace
+{
+	bool IsMPPlayerTable()
+	{
+		PlayerTable& table = Helpers::GetPlayerTable();
+		return table.currentSize > 1 || table.count > 1;
+	}
+
+	uint16_t GetNetworkServerType()
+	{
+		// Resolve Halo's network role directly from the retail executable.
+		static Offset serverTypeOffset = {
+			"RoomScaleServerType",
+			0x000000,
+			"0f bf 2d ?? ?? ?? ?? e8 ?? ?? ?? ?? 39 1d ?? ?? ?? ?? 75 05",
+			0,
+			0
+		};
+		static volatile const uint16_t* serverTypeAddress = nullptr;
+		static bool bAttemptedResolution = false;
+
+		if (!bAttemptedResolution)
+		{
+			bAttemptedResolution = true;
+			if (SigScanner::UpdateOffset(serverTypeOffset, false) >= 0)
+			{
+				serverTypeAddress =
+					*reinterpret_cast<volatile const uint16_t**>(serverTypeOffset.Address + 3);
+			}
+		}
+
+		return serverTypeAddress ? *serverTypeAddress : 0xFFFF;
+	}
+}
+
 void Game::Init()
 {
 	Logger::log << "[Game] HaloCEVR initialising..." << std::endl;
@@ -1099,6 +1134,35 @@ float Game::MetresToWorld(float m) const
 float Game::WorldToMetres(float w) const
 {
 	return w * 3.048f;
+}
+
+bool Game::GetWorldWeaponAim(Vector3& outPosition, Vector3& outAim, Vector3& upDir) const
+{
+	return weaponHandler.GetWorldWeaponAim(outPosition, outAim, upDir);
+}
+
+bool Game::IsJoinedMultiplayerClient() const
+{
+	// Coop Evolved and every other joined VR session report this role. A host
+	// keeps its own local-player path instead.
+	return GetNetworkServerType() == 1;
+}
+
+bool Game::IsMultiplayerSession() const
+{
+	// Halo exposes the network role even when the host is alone and the player
+	// table still contains only one entry.
+	constexpr uint16_t ServerJoinedClient = 1;
+	constexpr uint16_t ServerLocalHost = 2;
+
+	const uint16_t serverType = GetNetworkServerType();
+	if (serverType == ServerJoinedClient || serverType == ServerLocalHost)
+	{
+		return true;
+	}
+
+	// Use the player table as a fallback during network-role transitions.
+	return IsMPPlayerTable();
 }
 
 void Game::CreateConsole()

@@ -80,6 +80,11 @@ public:
 	float MetresToWorld(float m) const;
 	float WorldToMetres(float w) const;
 
+	bool GetWorldWeaponAim(Vector3& outPosition, Vector3& outAim, Vector3& upDir) const;
+
+	bool IsMultiplayerSession() const;
+	bool IsJoinedMultiplayerClient() const;
+
 	inline IVR* GetVR() const { return vr; }
 
 	UINT backBufferWidth = 600;

@@ -3,7 +3,106 @@
 #include "Helpers/Controls.h"
 #include "Helpers/Camera.h"
 #include "Helpers/Menus.h"
+#include "Helpers/Objects.h"
 
+#include <cmath>
+
+namespace
+{
+	constexpr float MP_MOVE_DEADZONE = 0.25f;
+
+	bool IsValidHaloID(const HaloID& id)
+	{
+		return id.index != 0xFFFF && id.id != 0xFFFF;
+	}
+
+	constexpr float PI_F = 3.14159265358979323846f;
+	constexpr float TWO_PI_F = 6.28318530717958647692f;
+
+	float NormalizeRadians(float radians)
+	{
+		while (radians > PI_F)
+		{
+			radians -= TWO_PI_F;
+		}
+
+		while (radians < -PI_F)
+		{
+			radians += TWO_PI_F;
+		}
+
+		return radians;
+	}
+
+	UnitDynamicObject* ResolveMovementBiped()
+	{
+		HaloID selectedID;
+		if (!Helpers::GetLocalPlayerID(selectedID))
+		{
+			return nullptr;
+		}
+
+		BaseDynamicObject* selectedObj = Helpers::GetDynamicObject(selectedID);
+		if (!selectedObj || selectedObj->N0000027E != ObjectType::BIPED)
+		{
+			return nullptr;
+		}
+
+		UnitDynamicObject* selectedUnit = reinterpret_cast<UnitDynamicObject*>(selectedObj);
+
+		// Prefer the held weapon's parent biped. Multiplayer can expose a predicted
+		// local biped separately from the player-table entry.
+		HaloID weaponID = selectedUnit->weapon;
+		if (!IsValidHaloID(weaponID))
+		{
+			weaponID = selectedObj->weapon;
+		}
+
+		BaseDynamicObject* weaponObj = Helpers::GetDynamicObject(weaponID);
+		if (weaponObj)
+		{
+			BaseDynamicObject* parentObj = Helpers::GetDynamicObject(weaponObj->parent);
+			if (parentObj && parentObj->N0000027E == ObjectType::BIPED)
+			{
+				return reinterpret_cast<UnitDynamicObject*>(parentObj);
+			}
+		}
+
+		return selectedUnit;
+	}
+
+	// Multiplayer locomotion is digital, so the stick is snapped to full values
+	// before it reaches Halo's controls. This fork deliberately injects no
+	// synthetic keystrokes, so the digital values are written straight into
+	// Controls and the biped's own movement fields.
+	void ApplyMPDigitalMoveInput(Vector2& moveInput)
+	{
+		// SteamVR Move axis: x = right, y = forward after any hand-relative rotation.
+		const bool wantForward = moveInput.y > MP_MOVE_DEADZONE;
+		const bool wantBack = moveInput.y < -MP_MOVE_DEADZONE;
+		const bool wantLeft = moveInput.x < -MP_MOVE_DEADZONE;
+		const bool wantRight = moveInput.x > MP_MOVE_DEADZONE;
+
+		// Allow diagonals by holding both axes at once, e.g. W + A.
+		moveInput.x = (wantRight ? 1.0f : 0.0f) + (wantLeft ? -1.0f : 0.0f);
+		moveInput.y = (wantForward ? 1.0f : 0.0f) + (wantBack ? -1.0f : 0.0f);
+	}
+
+	void ApplyMPDirectBipedMovement(const Vector2& moveInput)
+	{
+		UnitDynamicObject* unit = ResolveMovementBiped();
+
+		if (!unit)
+		{
+			return;
+		}
+
+		// Same sign convention as the existing Controls write:
+		// controls.Left = -MoveInput.x; controls.Forwards = MoveInput.y
+		unit->run = moveInput.y;
+		unit->strafe = -moveInput.x;
+	}
+}
 
 #define RegisterBoolInput(set, x) x = vr->RegisterBoolInput(set, #x);
 #define RegisterVector2Input(set, x) x = vr->RegisterVector2Input(set, #x);
@@ -62,6 +161,78 @@ Vector2 RotateVector2(const Vector2& v, float angle)
 	rotated.x = v.x * cos(angle) - v.y * sin(angle);
 	rotated.y = v.x * sin(angle) + v.y * cos(angle);
 	return rotated;
+}
+
+static bool GetConfiguredMovementForward(Vector3& outForward)
+{
+	IVR* vr = Game::instance.GetVR();
+	const int movementMode = Game::instance.c_HandRelativeMovement->Value();
+
+	// Negative values are this fork's hand-relative modes with Use/Reload
+	// combined, so the sign is ignored when picking the hand.
+	if (movementMode == 1 || movementMode == 2 || movementMode == -1 || movementMode == -2)
+	{
+		const bool leftHand = (movementMode == 1 || movementMode == -1);
+		const ControllerRole role = leftHand ? ControllerRole::Left : ControllerRole::Right;
+		Matrix4 controllerTransform = vr->GetControllerTransform(role);
+		const float offset = Game::instance.c_HandRelativeOffsetRotation->Value();
+		controllerTransform.rotateZ(leftHand ? offset : -offset);
+		outForward = controllerTransform.getLeftAxis();
+	}
+	else
+	{
+		// Mode 0 is explicitly HMD-relative. Do not derive this direction from
+		// Halo's camera: multiplayer network aim intentionally points Halo's
+		// authoritative aim at the weapon for correct remote firing.
+		outForward = vr->GetHMDTransform().getLeftAxis();
+	}
+
+	outForward.z = 0.0f;
+	return outForward.lengthSqr() > 0.000001f;
+}
+
+static bool ApplyMultiplayerMovementBasis(Vector2& moveInput)
+{
+	Vector3 desiredForward;
+	if (!GetConfiguredMovementForward(desiredForward))
+	{
+		return false;
+	}
+
+	Vector3 weaponPosition;
+	Vector3 commandForward;
+	Vector3 weaponUp;
+	const bool bUsingWeaponAim = Game::instance.GetWorldWeaponAim(
+		weaponPosition, commandForward, weaponUp);
+	commandForward.z = 0.0f;
+
+	if (!bUsingWeaponAim || commandForward.lengthSqr() <= 0.000001f)
+	{
+		// Spawn/weapon transitions temporarily lack a weapon basis. During those
+		// frames UpdateCamera also falls back to the game camera/HMD path.
+		commandForward = Game::instance.bDetectedChimera
+			? Game::instance.LastLookDir
+			: Helpers::GetCamera().lookDir;
+		commandForward.z = 0.0f;
+	}
+
+	if (commandForward.lengthSqr() <= 0.000001f)
+	{
+		return false;
+	}
+
+	const float angle = AngleBetweenVector2(
+		Vector2(commandForward.x, commandForward.y),
+		Vector2(desiredForward.x, desiredForward.y));
+
+	if (!std::isfinite(angle))
+	{
+		return false;
+	}
+
+	moveInput = RotateVector2(moveInput, angle);
+
+	return true;
 }
 
 #define DRAW_DEBUG_MOVE 0
@@ -251,7 +422,28 @@ void InputHandler::UpdateInputs(bool bInVehicle)
 
 	Vector2 MoveInput = vr->GetVector2Input(Move);
 
-	if (!bInVehicle && (Game::instance.c_HandRelativeMovement->Value() != 0 && Game::instance.c_HandRelativeMovement->Value() > -3))
+	// Use Halo's actual network role for movement. A one-player lobby host reports
+	// multiplayer even though the player table contains only one entry, so a
+	// player-count gate cannot reliably select the multiplayer transport.
+	// UpdateCamera uses this same role detector too. That matters in an empty lobby:
+	// the player table still has one entry, but Halo is already using its multiplayer
+	// command/aim basis and must not fall back to the campaign HMD camera path.
+	const bool bUseMPMovementPatch = !bInVehicle &&
+		Game::instance.IsMultiplayerSession();
+
+	if (bUseMPMovementPatch)
+	{
+		// Both a local host and a joined client submit multiplayer movement in the
+		// controller/weapon aim basis used for hit registration. Convert the user's
+		// configured HMD/hand-relative stick into that command basis for either role.
+		// This changes locomotion only; UpdateCamera retains controller aiming.
+		ApplyMultiplayerMovementBasis(MoveInput);
+
+		// Apply basis compensation before quantizing both movement axes.
+		ApplyMPDigitalMoveInput(MoveInput);
+		ApplyMPDirectBipedMovement(MoveInput);
+	}
+	else if (!bInVehicle && (Game::instance.c_HandRelativeMovement->Value() != 0 && Game::instance.c_HandRelativeMovement->Value() > -3))
 	{
 		Camera& cam = Helpers::GetCamera();
 		Vector3 camForward = cam.lookDir;
@@ -349,17 +541,44 @@ void InputHandler::UpdateCamera(float& yaw, float& pitch)
 
 	vr->SetYawOffset(yawOffset);
 
-	Vector3 lookHMD = vr->GetHMDTransform().getLeftAxis();
 	// Get current camera angle
 	Vector3 lookGame = Game::instance.bDetectedChimera ? Game::instance.LastLookDir : Helpers::GetCamera().lookDir;
+
+	// Update multiplayer network aim continuously while on foot.
+	if (Game::instance.IsMultiplayerSession())
+	{
+		Vector3 weaponPosition;
+		Vector3 weaponAim;
+		Vector3 weaponUp;
+
+		if (Game::instance.GetWorldWeaponAim(weaponPosition, weaponAim, weaponUp) && weaponAim.lengthSqr() > 1e-8f)
+		{
+			weaponAim.normalize();
+
+			const float yawWeapon = atan2(weaponAim.y, weaponAim.x);
+			const float yawGame = atan2(lookGame.y, lookGame.x);
+			yaw = NormalizeRadians(yawWeapon - yawGame);
+
+			const float pitchWeapon = atan2(weaponAim.z, sqrt(weaponAim.x * weaponAim.x + weaponAim.y * weaponAim.y));
+			const float pitchGame = atan2(lookGame.z, sqrt(lookGame.x * lookGame.x + lookGame.y * lookGame.y));
+			pitch = NormalizeRadians(pitchWeapon - pitchGame);
+
+			// Do not mirror this aim into UnitDynamicObject fields. Doing so makes
+			// remote player models follow the local VR controller pose.
+
+			return;
+		}
+	}
+
+	Vector3 lookHMD = vr->GetHMDTransform().getLeftAxis();
 	// Apply deltas
 	float yawHMD = atan2(lookHMD.y, lookHMD.x);
 	float yawGame = atan2(lookGame.y, lookGame.x);
-	yaw = (yawHMD - yawGame);
+	yaw = NormalizeRadians(yawHMD - yawGame);
 
 	float pitchHMD = atan2(lookHMD.z, sqrt(lookHMD.x * lookHMD.x + lookHMD.y * lookHMD.y));
 	float pitchGame = atan2(lookGame.z, sqrt(lookGame.x * lookGame.x + lookGame.y * lookGame.y));
-	pitch = (pitchHMD - pitchGame);
+	pitch = NormalizeRadians(pitchHMD - pitchGame);
 }
 
 void InputHandler::UpdateCameraForVehicles(float& yaw, float& pitch)

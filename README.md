@@ -1,4 +1,4 @@
-# HWXR OUT NOW!
+# HWXR OUT NOW! - MULTIPLAYER UPDATE!
 
 # < [Click here to view releases for HWXR](https://github.com/bigelod/HWXR-Release) > 
 
@@ -20,7 +20,7 @@ Thanks to LivingFray for the awesome open source Halo CE VR mod
 
 Additional thanks to these contributors to the LivingFray Halo CE VR mod:
 
-97saundersj, slipperfish, codyherzog, HaMM4R, teddybear082, kyanite-rock, s-ilent, TheKrisSodroski
+97saundersj, slipperfish, codyherzog, HaMM4R, teddybear082, kyanite-rock, s-ilent, TheKrisSodroski, MasoElCaveman
 
 Thanks to Luboš for his work on [WinlatorXR](https://github.com/lvonasek/WinlatorXR) and everyone else who had contributed to portable PC gaming via Winlator
 
@@ -29,6 +29,8 @@ Thanks to GmoLargey for testing!
 Thanks to ☆- Tee -☆ from the TeamBeef Discord for the idea of the combined Use + Reload button mode (in the ConfTool)
 
 Thanks to gibst4r from the TeamBeef Discord for the idea of combined 6DOF motion plus a Non-VR mode (in the ConfTool)
+
+Thanks to MasoElCaveman for fixing multiplayer in their [Pull Request](https://github.com/LivingFray/HaloCEVR/pull/153) for the original PCVR mod! Note: This was then adapted to HWXR with the help of Big Pickle (OpenCode Zen) AI
 
 # Current way of running the game in WinlatorXR:
 

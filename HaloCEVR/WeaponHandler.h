@@ -67,6 +67,14 @@ protected:
 
 	Matrix4 GetDominantHandTransform() const;
 
+	// Official Coop Evolved tags mark their visible projectiles as client-side-only
+	// while Mimic also creates the authoritative server projectile. On a joined VR
+	// release cache, suppress only its local projectile count during FireWeapon, and
+	// restore the loaded tag immediately afterward. Rebuilt Coop caches and remote
+	// players remain untouched.
+	bool HandleCoopProjectileCompatibility(const HaloID& weaponTagID, short triggerIndex);
+	void RestoreCoopClientProjectile();
+
 	struct ViewModelCache
 	{
 		HaloID currentAsset{ 0, 0 };
@@ -88,6 +96,11 @@ protected:
 	UnitDynamicObject* weaponFiredPlayer = nullptr;
 	Vector3 realPlayerPosition;
 	Vector3 realPlayerAim;
+
+	uint32_t* coopTriggerFlags = nullptr;
+	int16_t* coopProjectilesPerShot = nullptr;
+	uint32_t coopOriginalTriggerFlags = 0;
+	int16_t coopOriginalProjectilesPerShot = 0;
 
 	// Debug stuff for checking where bullets are coming from/going
 #if DRAW_DEBUG_AIM
