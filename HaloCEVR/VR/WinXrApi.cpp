@@ -1486,7 +1486,7 @@ void WinXrApi::PreDrawFrame(struct Renderer* renderer, float deltaTime)
 
 		bool toggleRenderMode = false;
 
-		//True VR mode can set mono/AER/SBS mode 3D
+		//True VR mode can set mono/AER 3D modes only if not started in SBS mode
 		if (R_A) {
 			if (!R_A_Once && !NonVRMode) {
 				toggleRenderMode = true;
@@ -1497,18 +1497,12 @@ void WinXrApi::PreDrawFrame(struct Renderer* renderer, float deltaTime)
 			R_A_Once = false;
 		}
 
-		if (toggleRenderMode) {
-			if (Game::instance.bEnableSBSRendering) {
-				Game::instance.bEnableSBSRendering = false;
-				Game::instance.bEnableAltEyeRendering = false;
-			}
-			else if (Game::instance.bEnableAltEyeRendering) {
-				Game::instance.bEnableSBSRendering = true;
+		if (toggleRenderMode && !Game::instance.bEnableSBSRendering) {
+			if (Game::instance.bEnableAltEyeRendering) {
 				Game::instance.bEnableAltEyeRendering = false;
 			}
 			else {
 				Game::instance.bEnableAltEyeRendering = true;
-				Game::instance.bEnableSBSRendering = false;
 			}
 		}
 

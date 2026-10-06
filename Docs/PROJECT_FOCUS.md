@@ -61,8 +61,8 @@ of `IVR` and *patches* the shared engine-facing code where WinlatorXR's constrai
 | `openvr_api.dll` shipping (`makerelease.bat`) | Commented out |
 | `SendInput()` synthetic Escape key (upstream `InputHandler.cpp`) | **Commented out** — no OS-level key injection; the WinlatorXR menu owns that input |
 | Parent's mirror **device** path (`WinXrApi::DrawEye`, `WinXrApi::PostDrawFrame`, `mirrorDevice` creation, `OnGameFinishInit`'s mirror window) | **Disabled** — both function bodies are commented out (`WinXrApi.cpp:1545-1600`), as is the mirror-device creation in `OnGameFinishInit` (`WinXrApi.cpp:389-448`). The container's own surface is the display |
-| **`Game::PostDrawFrame`'s `StretchRect` blit to the backbuffer** | **Live and load-bearing** — this is the actual present path, not dead code. The blits at `Game.cpp:622-623` (Stereo) and `Game.cpp:670` (Mono/AER) are guarded by `c_DrawMirror` / `mirrorSource` at `Game.cpp:584`, both of which the fork forces on. `DrawMirror = false` leaves the window on the splash screen |
-| `WinXrApi::CreateSharedTarget`'s `eyeSurface_Game[0/1][0]` eye surfaces | **Live** (`WinXrApi.cpp:1603-1617`) — these are the sources for the blit above, not a compositor hand-off |
+| **`Game::PostDrawFrame`'s `StretchRect` blit to the backbuffer** | **Live and load-bearing** — this is the actual present path, not dead code. The blits at `Game.cpp:664-665` (Stereo) and `Game.cpp:751` (Mono/AER) are guarded by `c_DrawMirror` / `mirrorSource` at `Game.cpp:626`, both of which the fork forces on (`mirrorSource` at `Game.cpp:1461`). `DrawMirror = false` leaves the window on the splash screen |
+| `WinXrApi::CreateSharedTarget`'s `eyeSurface_Game[0/1][0]` eye surfaces | **Live** (`WinXrApi.cpp:1633-1634`, inside `CreateSharedTarget` at `:1620`) — these are the sources for the blit above, not a compositor hand-off. Sized **once**, at `OnGameFinishInit` (`WinXrApi.cpp:452`), and never resized — see the Stereo runtime-toggle note in §7 |
 | Upstream 3DOF-aiming mode (`bUse3DOFAiming`, `c_3DOFWeaponOffset`, `c_3DOFWeaponSmoothingAmount`) | **Deleted** — irrelevant to a headset-only target |
 | `Game::Shutdown()` body | **Unreachable** — `return;` on the first line with the comment "Don't allow shutdown for WinlatorXR" (`Game.cpp:103-106`) |
 | `settingsMenu->CreateMenus()` in `OnInitDirectX` | **Commented out** with `//!!! WinlatorXR specific code change !!!` (`Game.cpp:215-216`) — the in-game settings menu is not built; the external ConfTool is used instead |
@@ -143,7 +143,8 @@ there is no `WaitGetPoses`/`Submit` to synchronise against. The fork invents its
   tracking arrives. (`UpdateMouseInfo` has no such guard.)
 * `InGameRenderer::DrawRenderTarget()` draws a **10x10 px quad in the top-left corner of the last
   pass**, coloured `D3DCOLOR_ARGB(255, OpenXRFrameID, 0, RenderEyeValue)`
-  (`InGameRenderer.cpp:487-541`). WinlatorXR's `renderer.c` scrapes that pixel to know which eye and
+  (`InGameRenderer.cpp:486-559`; a separate, gated-on-SBS green test marker sits just below it at
+  `:536-549`). WinlatorXR's `renderer.c` scrapes that pixel to know which eye and
   which frame the game just presented. It is drawn inside a `BeginStateBlock`/`EndStateBlock` capture
   so the game's D3D state is restored afterwards.
 
@@ -229,10 +230,10 @@ compositor picks them up. This fork has three mutually exclusive render modes, s
 | `1` | AER (Alternate Eye Rendering) | `2` | 1, alternating | one full-screen eye, eye flips per frame |
 | `2` | Stereo (side-by-side) | `1` | 2 (left, then right) | left half + right half |
 
-`Game::SetupConfigs` forces `mirrorSource = ERenderState::LEFT_EYE` (`Game.cpp:1380`) and collapses
-the parent's `MirrorEye` value into two mutually exclusive booleans (`Game.cpp:1382-1389`):
+`Game::SetupConfigs` forces `mirrorSource = ERenderState::LEFT_EYE` (`Game.cpp:1461`) and collapses
+the parent's `MirrorEye` value into two mutually exclusive booleans (`Game.cpp:1463-1477`):
 `bEnableAltEyeRendering = (MirrorEye == 1)` and `bEnableSBSRendering = (MirrorEye == 2)`. Any value
-above `2` falls through to Mono. The property itself is registered at `Game.cpp:1282`, and the
+above `2` falls through to Mono. The property itself is registered at `Game.cpp:1363`, and the
 collapsed form was narrowed from the parent's `!= 0` to `== 1` so that `MirrorEye = 2` cannot
 simultaneously enable AER.
 
@@ -241,16 +242,22 @@ structure but makes the *second* pass conditional on `bAltEyeRender` (`Hooks::H_
 `Hooks.cpp:327-437`). With AER off only one pass runs; with AER on the passes alternate and the
 `RenderEyeValue` blue channel flips so the compositor always knows which is which. **Stereo** is the
 newest addition: it renders both eyes in one presented frame at half width each and issues two
-1:1 `StretchRect`s into the two halves of the existing backbuffer (branch at `Game.cpp:603`, blits at
-`Game.cpp:622-623`; the per-frame driver is the `bEnableSBSRendering` branch in `Hooks.cpp:367-388`).
-Stereo is **config-only and restart-gated** — the `A`-button cycle is Mono ⇄ AER only and cannot
-reach it, because the half-width eye surfaces are allocated once by `CreateSharedTarget` and are
-never resized.
+1:1 `StretchRect`s into the two halves of the existing backbuffer (branch at `Game.cpp:645`, blits at
+`Game.cpp:664-665`; the per-frame driver is the `bEnableSBSRendering` branch in `Hooks.cpp:369-388`).
+Stereo was designed to be **config-only and restart-gated**, because the half-width eye surfaces are
+allocated once by `CreateSharedTarget` (`WinXrApi.cpp:452`, from `OnGameFinishInit` at `Game.cpp:193`)
+and are never resized — cycling into it at runtime pairs full-width surfaces with half-width viewports
+and dest rects. A later change broke that rule by turning the A-button handler into a three-way cycle
+Mono → AER → SBS → Mono, which is the suspected cause of the quadruple-render bug in *Known gaps*.
+**The working tree removes SBS from the cycle again** (`WinXrApi.cpp:1500-1507`:
+`toggleRenderMode && !bEnableSBSRendering`), so `A` toggles Mono ⇄ AER only and is a complete no-op
+while Stereo is active — the restart-gated design restored, uncommitted but confirmed on device. Stereo must
+still be reached only via `MirrorEye = 2` in `config.txt` before launch.
 
 The stereo half-width surface size comes from `Game::GetEyeViewWidth/Height`
-(`Game.cpp:1202-1214`), which is the identity function (`vr->GetViewWidth/Height()`) unless
+(`Game.cpp:1283-1295`), which is the identity function (`vr->GetViewWidth/Height()`) unless
 `bEnableSBSRendering` is set, and which is consumed by `CreateSharedTarget`
-(`WinXrApi.cpp:1612-1614`) and the primary render target (`Game.cpp:384-385`). The backbuffer, the
+(`WinXrApi.cpp:1629-1634`) and the primary render target (`Game.cpp:384-385`). The backbuffer, the
 window rect, and the blit dest rects deliberately stay at **full** container size — the two halves
 live side by side inside the existing full-size surface.
 
@@ -283,9 +290,13 @@ There is also a temporary diagnostic in `PostDrawScope` that logs the bound rend
 calls `SetRenderTarget` for the scope surface, so the composite surface is not established by reading
 the code alone. Check that log line before trusting the scope composite, then remove it.
 
-Mono, AER and Non-VR are untouched by all of this. **Stereo is implemented and builds clean, but has
-never been run on a headset** — see *Known gaps*. Design rationale, invariants and the full
-verification checklist: `Docs/STEREO_RENDER_ATTEMPTS.md`.
+Mono, AER and Non-VR are untouched by all of this. **Stereo shipped in the README's "MULTIPLAYER
+AND SBS 3D update"** — Done list: "Optional experimental SBS 3D support (toggled via the HWXR_ConfTool, with
+known limitations on weapon scopes)". Two on-device bugs found during first testing — a four-slice
+frame (A|B|A|B instead of two eyes) and a halved FOV — were fixed before release (see *Known
+gaps*). One known limitation remains (README *Known Bugs*): the weapon scope takes up the entire
+screen instead of a floating reticle. Design rationale, invariants and the verification checklist:
+`Docs/Completed/STEREO_RENDER_ATTEMPTS.md`.
 
 ### 8. Alternate Roomscale ("non-stationary boundary") locomotion
 
@@ -338,10 +349,14 @@ to where the player physically walked. Tunable via `NonstationaryWalkScale`.
 | B | Reload (or Action when Use+Reload is combined) |
 
 Optional modes, each toggled from the ConfTool: **combined Use+Reload**, **always two-handed**,
-**Non-VR (seated, flat)**, and **AER**. `A`/`B` also double as on-the-fly AER and always-two-handed
-toggles while a menu is open (`WinXrApi.cpp:1487-1511`) — note that the `A` press still flips
-`bEnableAltEyeRendering` at runtime, so every `bEnableSBSRendering` test is ordered ahead of the AER
-test and Stereo stays unreachable from the button.
+**Non-VR (seated, flat)**, **AER**, and **Stereo SBS** (`chkSBS3D` writes `MirrorEye = 2`). `A`/`B`
+also double as on-the-fly render-mode and always-two-handed toggles while a menu is open
+(`WinXrApi.cpp:1487-1507`): `A` toggles **Mono ⇄ AER** and is a deliberate no-op while Stereo is
+active (`toggleRenderMode && !bEnableSBSRendering`). An intermediate version cycled
+Mono → AER → SBS → Mono, setting `bEnableSBSRendering` at runtime — that is what produced the
+quadruple-render bug, and the working tree (uncommitted) removes SBS from the cycle again. The
+SBS-before-AER ordering in the UDP sends, the `H_DrawFrame` branch and `PostDrawEye` is retained as
+defensive belt-and-braces.
 `thumbflip.txt` swaps the two thumbsticks entirely. The most recent commit (`32cb4a1`) is unrelated to
 input; the left-handed preset was last reworked in `bf9992c` "Left handed mode improved".
 
@@ -354,7 +369,7 @@ Two files plus a set of marker files, all under the `VR/` folder next to `halo.e
 `NonstationaryWalkScale`, `EnableButtonMelee`, `EnableHaptics`, `DisableThumbstickMovement`,
 `DisableThumbstickRotation`, and the ten per-weapon haptic strengths. The parent's `MirrorEye` key is
 also repurposed as the render-mode selector (`0` mono, `1` AER, `2` Stereo SBS; registered at
-`Game.cpp:1282`). A reference copy of the parent's file ships at `ThirdParty/config.txt`.
+`Game.cpp:1363`). A reference copy of the parent's file ships at `ThirdParty/config.txt`.
 
 **`VR/fov.txt`** — six bare numbers, one per line (`A B C D 104.5 104.5`). `A`–`D` are the affine
 transform applied to the reported FOV_H/FOV_V, and `104.5`/`104.5` are the target FOV echoed back to
@@ -391,11 +406,13 @@ back, so the haptic path is testable too.
 user-facing settings front end, dropped into the Halo `VR` folder. It edits `config.txt` and
 `fov.txt` in place (with single-generation `.bak` rotation) and creates/deletes the four marker files.
 It fetches FOV presets from a raw GitHub URL with an embedded fallback resource, and its advanced
-section auto-saves on toggle. It encodes the inter-option constraints the game enforces (disabling
-thumbstick movement force-enables boundless mode; alt-roomscale and boundless are mutually exclusive;
-Non-VR mode and AER are mutually exclusive), and hacks the combined Use+Reload option by flipping the
+section auto-saves on toggle. It offers the render-mode selector directly (`chkAER` writes
+`MirrorEye = 1`, `chkSBS3D` writes `MirrorEye = 2`) and encodes the inter-option constraints the
+game enforces (disabling thumbstick movement force-enables boundless mode; alt-roomscale and
+boundless are mutually exclusive; Non-VR mode unchecks both AER and SBS), and hacks the combined
+Use+Reload option by flipping the
 sign of `HandRelativeMovement` to a negative value — the game reads `< 0` as "combine Use+Reload"
-(`Game.cpp:1391-1396`).
+(`Game.cpp:1479-1484`).
 
 ## Build and deploy
 
@@ -456,18 +473,29 @@ Releases are published separately at <https://github.com/bigelod/HWXR-Release>, 
 
 From the README and `TODO.txt`:
 
-* HUD UI glitches briefly when a cutscene ends or when exiting a vehicle (the sole listed known bug)
-* **Stereo (SBS) — implemented, builds clean, but never run on a headset.** `MirrorEye = 2` renders
-  both eyes per frame into the two halves of the existing backbuffer and reports `MODE_3D = 1`. The
-  unverified items are the ones that can only be checked on a device: that the two halves have
-  *visibly different viewpoints* (a correct split with two identical halves means
-  `UpdateCameraFrustum` was called with the same `eye` twice — it looks right and has no depth), that
-  the projection is not horizontally squashed (suspect `frustum->fov` before the blit), and that the
-  red pixel stays at screen `(0,0)` without a compositor stall. Zoom now works in this mode but is
-  **monoscopic by construction** — one scope render blitted into both halves — so the depth judgement
-  above needs re-checking while zoomed, and the `[ScopeSBS]` diagnostic line in `PostDrawScope` should
-  be read before trusting the composite. Full plan, invariants and verification checklist:
-  `Docs/STEREO_RENDER_ATTEMPTS.md`.
+* **README *Known Bugs*, current:** slight camera glitching getting in and out of vehicles; no
+  virtual-crouch effect on the camera; loading a checkpoint while in a vehicle can be glitchy; no
+  recentre from holding the menu button (use HMD reset instead); **weapon scope in SBS mode takes up
+  the entire screen rather than a floating scope reticle**; the multiplayer HUD follows the gun
+  instead of the head; multiplayer HUD markers/icons are placed incorrectly; occasional multiplayer
+  glitches (teleporting, strange reloads).
+* **Stereo (SBS) — shipped** (README *Done*, with the scope limitation above as its known
+  limitation). `MirrorEye = 2` — or the ConfTool `chkSBS3D` checkbox — renders both eyes per frame
+  into the two halves of the existing backbuffer and reports `MODE_3D = 1`. First on-device testing
+  found two blocking bugs, both fixed before release:
+  * *Four-slice frame* (A|B|A|B instead of two eyes): an intermediate change turned the A-button
+    handler into a three-way Mono → AER → SBS → Mono that set `bEnableSBSRendering` at runtime,
+    while the eye and scope surfaces are sized once at startup (`CreateSharedTarget`,
+    `WinXrApi.cpp:452`). The fix removes SBS from the cycle (`WinXrApi.cpp:1500-1507` — `A` is a
+    no-op while SBS is active), restoring the invariant that the flag is only assigned at startup.
+    An optional desc-width guard was considered as belt-and-braces and not implemented.
+  * *FOV about half of Non-VR*: the SBS branch overwrote `frustum.fov` (an angle in radians) with
+    `eyeWidth/eyeHeight` (an aspect ratio), which also made `fov.txt` dead in Stereo; the override
+    is removed and only the `WindowViewport` eye rects remain (`Game.cpp:355-377`).
+  Both fixes confirmed on device: correct two-slice frame, usable FOV. Still open from the
+  checklist: per-half viewpoint difference, projection squash, red-pixel stability, and the scope
+  composite (whose full-screen behaviour is the known limitation listed above). Full history,
+  invariants and verification checklist: `Docs/Completed/STEREO_RENDER_ATTEMPTS.md`.
 * **Stretch goals:** per-hand flipping of movement/turn sticks (`thumbflip.txt` currently flips both
   sticks together)
 * Debugging the pause-panel UI toggle flicker, title-screen UI drift, cutscene camera offset
@@ -477,17 +505,14 @@ From the README and `TODO.txt`:
 * The `Emulated-VR` build configuration and `VR/VREmulator.*` are dead code
 * Per-weapon haptic strengths are plumbed through `config.txt` but the ConfTool's UI for them is
   commented out as a future feature
-* **Multiplayer fix — implemented, but not yet tested.** A selective port of upstream PR #153
-  landed in `df6a9e5`: local-player resolution, projectile ownership isolation, multiplayer
-  movement basis, and Halo Coop Evolved duplicate-projectile compatibility. It adds no new files
-  and no new config, and it builds clean in Release x86. Scope and rationale:
-  `Docs/Completed/`.
-* **Runtime testing is the next step, and it has not happened yet.** The port has only been built
-  and code-reviewed, so treat multiplayer as unverified until a real two-player LAN session
-  confirms: the correct local player resolves on both the host and a joined client, movement
-  direction is right for every `HandRelativeMovement` value, remote players' shots (including a
-  Warthog gunner or passenger) are not relocated onto the local VR hands, and no duplicate
-  projectiles appear on an official Coop Evolved map. Full checklist:
+* **Multiplayer — shipped in the README's "MULTIPLAYER AND SBS 3D update".** A selective port of
+  upstream PR #153 landed in `df6a9e5`: local-player resolution, projectile ownership isolation,
+  multiplayer movement basis, and Halo Coop Evolved duplicate-projectile compatibility. It adds no
+  new files and no new config, and it builds clean in Release x86. Known issues per the README:
+  the multiplayer HUD follows the gun instead of the head (an accepted cost of keeping projectile
+  orientation correct for other players), multiplayer HUD markers/icons are placed incorrectly, and
+  occasional glitches remain (teleporting, strange reloads). Scope and rationale, plus the original
+  acceptance checklist: `Docs/Completed/MULTIPLAYER_UPDATE_PLAN.md` and
   `Docs/Completed/CURRENT_MP_PROGRESS.md`.
 
 ## Source layout
@@ -515,8 +540,7 @@ Tools/ConfTool/      HWXR_ConfEdit — config + marker file editor
 ThirdParty/          MinHook (submodule), OpenVR (unused), stb, alsoft.ini, chimera.ini, config.txt
 Extras/              Fonts, Images, vestigial OpenVR binding files
 Docs/                This file
-Docs/STEREO_RENDER_ATTEMPTS.md  Stereo (SBS) design rationale, invariants, open decisions, checklist
-Docs/Completed/      Archived multiplayer port (MULTIPLAYER_UPDATE_PLAN + CURRENT_MP_PROGRESS)
+Docs/Completed/      Archived plans: multiplayer port (MULTIPLAYER_UPDATE_PLAN + CURRENT_MP_PROGRESS) and Stereo SBS (STEREO_RENDER_ATTEMPTS)
 initinstall.bat      Sets HALOCEVR_DIR/HALOCEVR_EXE for debugger auto-launch
 makerelease.bat      Packs HaloCEVR.zip for distribution
 TODO.txt             Working notes, checked-off items and open problems

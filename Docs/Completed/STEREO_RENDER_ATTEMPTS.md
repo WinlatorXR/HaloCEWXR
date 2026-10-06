@@ -1,6 +1,12 @@
 # Stereo SBS Rendering — As Built
 
-Status: **implemented, builds clean in Release x86, never run on a headset.**
+Status: **shipped.** The README lists it in *Done* as "Optional experimental SBS 3D support (toggled via the
+HWXR_ConfTool, with known limitations on weapon scopes)". First runtime testing found two blocking
+bugs — a four-slice frame (see *Fixed bug: quadruple rendering*) and a halved FOV (*§4*) — both
+fixed before release (SBS removed from the A-button cycle; the per-eye `fov = eyeAspect` override
+removed) and confirmed on device: correct two-slice frame, usable FOV. One known limitation
+remains, in the README's *Known Bugs*: the weapon scope takes up the entire screen instead of a
+floating reticle — see *Scope and zoom*.
 
 This is a record of what the code actually does now, not a plan. Every line reference below was
 checked against the current tree. Where something is unproven, it says so; where something was
@@ -53,17 +59,20 @@ Non-VR a special 3D value, and do not let the Stereo work disturb it.
 **The game owns the format and reports it.** The `MODE_3D` value meaning "user controlled" is
 deliberately never sent — it would hand format authority to the runtime, inverting the ownership
 the game needs. A knock-on effect: because the game cannot delegate the choice, it cannot delegate
-the *switching* of it either, which is one of the two independent reasons Stereo is restart-gated
-(see *Why there is no runtime toggle*).
+the *switching* of it either, which was one of the two independent reasons Stereo was originally kept out
+of the A-button cycle (see *The runtime toggle that shipped anyway*).
 
 ## Changes, in the order they were made
 
-### 1. The flag — `Game.h:110`, `Game.cpp:1470`, `VR/WinXrApi.cpp:188`
+### 1. The flag — `Game.h:110`, `Game.cpp:1463-1477`, `VR/WinXrApi.cpp:188`
 
 ```cpp
 bEnableSBSRendering    = (c_MirrorEye->Value() == 2);  // new — only ever true in Stereo
 bEnableAltEyeRendering = (c_MirrorEye->Value() == 1);  // narrowed from != 0
 ```
+
+(The current tree expresses this as an equivalent if/else pair at `Game.cpp:1463-1477`; the two
+boolean assignments above are the semantics, not the literal code.)
 
 A second boolean, not a tri-state enum. AER already *is* `bEnableAltEyeRendering`, so every existing
 AER check site keeps working untouched, and "do not touch AER" becomes structural rather than a rule
@@ -88,8 +97,14 @@ the flag *before* `vr = new WinXrApi()` at `Game.cpp:84` and `vr->Init()` at `Ga
 moment the game has not yet read `nonvr.txt`. `WinXrApi::Init()` is the first place where the config
 value, the flag file, and the `vr` object are all known.
 
-Useful consequence: `bEnableSBSRendering` is assigned exactly twice, and the second assignment can
-only ever clear it. Nothing sets it true after startup.
+Useful consequence: `bEnableSBSRendering` is assigned exactly twice — here and at `VR/WinXrApi.cpp:188`
+— and the second assignment can only ever clear it. Nothing sets it true after startup. **This was
+briefly violated:** an intermediate version of the A-button handler turned it into a three-way cycle
+that set the flag at runtime, which produced the quadruple-render bug below. **The working tree
+restores the invariant**: the handler is now guarded with `toggleRenderMode &&
+!bEnableSBSRendering` (`VR/WinXrApi.cpp:1500-1507`), never touches `bEnableSBSRendering` at all, and
+`A` is a complete no-op while Stereo is active — so the flag's only writers are again the two startup
+sites above.
 
 Note `2` meant "game / debug view" in the parent's commented-out mapping, so a `config.txt` carried
 over from upstream silently changes meaning. Harmless here, since the parent meaning is dead, but it
@@ -107,12 +122,18 @@ advertised version is deliberately left alone: it does not gate `MODE_3D`, and n
 does depends on it. An earlier draft of this document proposed bumping it. That was dropped as
 out of scope.
 
-**SBS is tested before AER** in both sends, and this is load-bearing rather than stylistic. The
-A-button handler at `VR/WinXrApi.cpp:1490` still toggles `bEnableAltEyeRendering` at runtime and is
-still guarded only on `!NonVRMode`, so in an SBS config one press in the pause menu sets *both* flags.
-Rather than edit that handler, every SBS test is ordered first, so the press becomes a complete
-visual no-op instead of a mode conflict. Three sites depend on that ordering: these two sends, the
-`H_DrawFrame` branch, and `RenderEyeValue` in `PostDrawEye`.
+**SBS is tested before AER** in both sends. When this was written that was load-bearing rather than
+stylistic: the A-button handler at `VR/WinXrApi.cpp:1490` toggled `bEnableAltEyeRendering` at runtime
+and was guarded only on `!NonVRMode`, so in an SBS config one press in the pause menu set *both*
+flags. Rather than edit that handler, every SBS test was ordered first, so the press became a
+complete visual no-op instead of a mode conflict. Three sites depend on that ordering: these two
+sends, the `H_DrawFrame` branch, and `RenderEyeValue` in `PostDrawEye`.
+
+The handler has since been changed twice: first into a three-way Mono → AER → SBS cycle (which
+broke Stereo — see *The runtime toggle that shipped anyway*), then, in the current working tree,
+back to a Mono ⇄ AER toggle guarded on `!bEnableSBSRendering`, which never touches the flag at all.
+Either way the ordering stays at all three sites. Removing it now would only reintroduce the hazard
+if the handler changes again, and it costs nothing.
 
 **The inbound SBS bit is still ignored, and that is correct.** The runtime sends an SBS indicator
 alongside the immersive-mode bool at `VR/WinXrApi.cpp:598`, and the game reads only the immersive
@@ -120,7 +141,7 @@ bit — the comment there says as much. Reading the SBS bit as a request would i
 above, since the game is the authority and merely reports. Leaving it ignored is the intended end
 state, not a gap.
 
-### 3. Eye sizing — `Game.h:85-86`, `Game.cpp:1283-1296`, `VR/WinXrApi.cpp:1612-1617`
+### 3. Eye sizing — `Game.h:85-86`, `Game.cpp:1283-1296`, `VR/WinXrApi.cpp:1629-1634`
 
 ```cpp
 UINT Game::GetEyeViewWidth() const   { return bEnableSBSRendering ? vr->GetViewWidth() / 2 : vr->GetViewWidth(); }
@@ -136,7 +157,7 @@ both implement that interface, so a `Game` helper is the least invasive placemen
 | `Game.cpp:95-96` `backBufferWidth/Height` | full | feeds `BackBufferWidth/Height` in the D3D9Ex wrapper — the window |
 | `Game.cpp:248-249` `window` rect | full | the window rect |
 | `Game.cpp:384-385` `primaryRenderTarget[0]` | half | the eye surface |
-| `VR/WinXrApi.cpp:1612-1617` eye surfaces | half | the eye surfaces |
+| `VR/WinXrApi.cpp:1629-1634` eye surfaces | half | the eye surfaces |
 
 **No new source of truth for the container resolution is needed.** An earlier draft added a step to
 read the container's published virtual screen resolution and prefer it over `GetSystemMetrics`, on
@@ -149,20 +170,27 @@ feature claim a single shared-path change.
 `bEnableSBSRendering` test lives inside the getter, not at this call site, so there is nothing here
 to guard.
 
-### 4. Projection for a half-width image — `Game.cpp:358-390`
+### 4. Projection for a half-width image — `Game.cpp:355-377`
 
 `UpdateCameraFrustum` sets the IPD offset, `fov`, and orientation, but never touches
 `frustum->WindowViewport`. That rect keeps carrying whatever the game set (full screen), and the
 projection is built for a `W x H` aspect while the target is `W/2 x H` — the image comes out
 horizontally squashed.
 
-**Overriding `WindowViewport` alone is not enough.** `CameraFrustum::fov` is not an angle; it is
-assigned `FOVH / FOVV` from the ratio computed earlier in `UpdateCameraFrustum`, so it is an **aspect
-ratio** that still describes the full container. In Stereo two aspect sources disagree. All three are
-overridden per eye, **after — never instead of —** the two `UpdateCameraFrustum` calls:
+**The fix is the two `WindowViewport` rects**, overridden per eye **after — never instead of —**
+the two `UpdateCameraFrustum` calls. The game derives the projection aspect from that rect itself
+(`SetCameraMatrices` reads `left/right/top/bottom` off the frustum — `SigScanner.h:82`), which is
+also why the scope path gets away with touching only the rect:
 
-* `frustum.fov` and `frustum2.fov` set to `eyeWidth / eyeHeight`
 * `frustum.WindowViewport` and `frustum2.WindowViewport` set to the eye rect
+
+**`CameraFrustum::fov` is an angle in radians, and must not be touched here.** `OpenVR.cpp:158`
+assigns `2 * atan(tanHalfFov)` to it, the standing default is `1.0472f` = 60°, and every mode takes
+it from `FOVTotal` (the `fov.txt` A–D transform). An earlier revision of this branch also overwrote
+`frustum.fov`/`frustum2.fov` with `eyeWidth / eyeHeight` — justified in this document by the wrong
+claim that `fov` was an aspect ratio. That overwrote the tuned angle with a window-aspect number
+every frame, which made `fov.txt` dead in Stereo and showed up on the first headset test as "FOV is
+about half of Non-VR". The override was removed; only the rects remain.
 
 **Both frustums are required**, and that requirement is recorded in a source comment rather than a
 flag, so it is easy to miss. `Helpers/Renderer.h:49-52`:
@@ -177,11 +205,11 @@ CameraFrustum frustum2;
 `Game::PreDrawScope` sets both for the scope rect, and the Stereo branch in `PreDrawEye` does the
 same for the eye rect.
 
-`fov` is kept as `float` for the ratio while the rect is cast through `short`, and the rect is
+`fov` is left alone (it is a `float` angle) while the rect is cast through `short`, and the rect is
 assigned by name rather than aggregate-initialised, because `sRect` is declared `top, left, bottom,
 right` (`Helpers/Renderer.h:16-22`).
 
-### 5. Both passes per frame — `Hooking/Hooks.cpp:367-388`
+### 5. Both passes per frame — `Hooking/Hooks.cpp:369-388`
 
 ```cpp
 if (Game::instance.bEnableSBSRendering) {
@@ -206,7 +234,7 @@ consults it.
 the AER test, so the blue channel cannot alternate between the two halves of one frame. The red
 channel stays the frame ID; the blue channel is what AER uses, and for SBS it is inert.
 
-### 6. The blit — `Game.cpp:645-666`
+### 6. The blit — `Game.cpp:645-705`
 
 The single-pass blit computes one `destRect` and issues one `StretchRect`. In Stereo it becomes two,
 and the existing aspect maths **must be bypassed**: with a half-width source `sourceAspect ==
@@ -255,7 +283,7 @@ Specific changes:
   viewports size to `GetEyeViewWidth()` / `GetEyeViewHeight()` instead of the full 800x600. A
   full-size viewport against a half-width surface squashes the zoom.
 * `Game.cpp:510` — `bScopeRenderedThisFrame = true` on the success path.
-* `VR/WinXrApi.cpp:1650-1653` — `scopeTexture` / `scopeSurfaces[0]` are created at eye dimensions
+* `VR/WinXrApi.cpp:1667-1677` — `scopeTexture` / `scopeSurface` are created at eye dimensions
   under SBS, mirroring how the eye surfaces are allocated. Non-SBS is unchanged at 800x600.
 * `Game.cpp:523-547` — `PostDrawScope` derives the mask `size` and `radius` from the same eye
   dimensions. A full-size circle cut against a half-width surface overflows it.
@@ -283,13 +311,19 @@ scope composite**, then remove it. If it reports that the bound RT is not `scope
 blit is reading a surface that never received the mask, and the fix is to bind `scopeSurfaces[0]`
 explicitly before the scope render.
 
+**Known limitation, shipped as-is:** on device the scope takes up the entire screen instead of a
+floating scope reticle. This is in the README's *Known Bugs* ("Weapon scope in SBS mode takes up
+the entire screen rather than a floating scope reticle"), so the composite does not behave the way
+the code above describes. The `[ScopeSBS]` diagnostic line reports which surface actually receives
+the mask — that is the first thing to read when someone picks this up.
+
 ### The red pixel, generally
 
 The single most fragile part of the feature, because it is the only frame-sync channel back to the
 runtime and it is not covered by any build-time check.
 
 1. **It is drawn per-render-target, not per-frame.** `InGameRenderer::DrawRenderTargets`
-   (`InGameRenderer.cpp:486-541`) places it at absolute `(0,0)-(10,10)` of whatever target is bound,
+   (`InGameRenderer.cpp:486-559`) places it at absolute `(0,0)-(10,10)` of whatever target is bound,
    in `D3DFVF_XYZRHW`, coloured `D3DCOLOR_ARGB(255, OpenXRFrameID, 0, RenderEyeValue)`. It
    therefore inherits each eye pass's target automatically.
 2. **Both halves carry a marker.** Each eye surface gets one at its own `(0,0)`, so the presented
@@ -306,28 +340,102 @@ runtime and it is not covered by any build-time check.
    not.
 6. **An earlier draft of this document said only the left eye may emit the marker, in Stereo, and
    specified a `DrawFrameMarker()` predicate to enforce it. That was dropped**, and the requirement
-   it described is not in force. Both halves legitimately carry a marker, and `InGameRenderer.cpp`
-   was **not modified** — a predicate would only have risked the compositor desync this section is
-   most worried about. A red patch at top-centre is expected here, not a bug.
+   it described is not in force. Both halves legitimately carry a marker — a predicate would only
+   have risked the compositor desync this section is most worried about. A red patch at top-centre is
+   expected here, not a bug. (`InGameRenderer.cpp` has since gained one additive, non-red-pixel
+   change: a green SBS test marker drawn below the red pixel at `InGameRenderer.cpp:536-549`,
+   gated on `bEnableSBSRendering` — test code, not part of the sync channel.)
 
-## Why there is no runtime toggle
+## The runtime toggle that shipped anyway
 
-The A button already toggles AER during a cutscene or with the mouse visible
-(`VR/WinXrApi.cpp:1477-1485`). The obvious extension is a three-way cycle on the same press edge. It
-cannot ship as written:
+The original design said Stereo could not be runtime-toggled, for two reasons:
 
 * **The eye surfaces are allocated once.** `CreateSharedTarget` (`VR/WinXrApi.cpp:452`), called from
-  `OnGameFinishInit`, and never resized. Cycling into Stereo at runtime would pair full-width surfaces
-  with half-width dest rects. The scope surface has the same constraint.
+  `OnGameFinishInit`, sizes them from `GetEyeViewWidth()` at that moment and never resizes them.
+  Cycling into Stereo at runtime would pair full-width surfaces with half-width viewports and dest
+  rects. The scope surface has the same constraint (`VR/WinXrApi.cpp:1667-1668`).
 * **The game owns the mode state** and cannot delegate the switching of it either.
 
-Two ways out, one worth shipping: Stereo is `config.txt`-only and needs a restart, with the A button
-still cycling Mono ↔ AER. The alternative is re-creating the surfaces on mode change, which adds a
+Two ways out were identified, one worth shipping: Stereo as `config.txt`-only needing a restart, with
+the A button still cycling Mono ↔ AER; or re-creating the surfaces on mode change, which adds a
 resize path to the one code path the red pixel depends on, to deliver something a restart delivers
-anyway. The surface-allocation constraint and the ownership decision point at the same scope.
+anyway.
 
-Stereo is **not** in the A-button cycle. That is also why the toggle needs no work at all, and why
-the "SBS tested before AER" ordering matters everywhere it appears.
+**That decision was overturned — and it is what broke Stereo.** The build that produced the bug
+report had the A-button handler (`VR/WinXrApi.cpp:1487-1513`, active during a cutscene or with the
+mouse visible, outside Non-VR) turned into a three-way cycle:
+
+```cpp
+if (Game::instance.bEnableSBSRendering) {          // SBS -> Mono
+    Game::instance.bEnableSBSRendering = false;
+    Game::instance.bEnableAltEyeRendering = false;
+}
+else if (Game::instance.bEnableAltEyeRendering) {  // AER -> SBS
+    Game::instance.bEnableSBSRendering = true;
+    Game::instance.bEnableAltEyeRendering = false;
+}
+else {                                             // Mono -> AER
+    Game::instance.bEnableAltEyeRendering = true;
+    Game::instance.bEnableSBSRendering = false;
+}
+```
+
+The first constraint was never lifted. Starting in Mono or AER and pressing `A` twice enters SBS
+with **full-width eye surfaces**, while `PreDrawEye` (`Game.cpp:358-378`) and the window rect
+(`Game.cpp:620-624`) have already switched to half width — so each eye pass writes only the left
+half of its surface, the right halves keep pre-toggle content, and the present blit
+(`Game.cpp:664-665`) squeezes the whole W-wide surface into a W/2 dest. Every invariant in this
+document that assumes `surface width == eye width` is false in that state. This is the suspected
+cause of the quadruple-render bug below.
+
+**Fix (working tree, uncommitted, confirmed on device):** the cycle's SBS edges were removed — the handler is
+now guarded with `toggleRenderMode && !Game::instance.bEnableSBSRendering`
+(`VR/WinXrApi.cpp:1500-1507`), so `A` toggles Mono ⇄ AER only and is a complete no-op while Stereo
+is active, and the handler never writes `bEnableSBSRendering` at all. The flag's only writers are
+again the two startup sites (`Game.cpp:1463-1477` and the `nonvr.txt` suppression at
+`VR/WinXrApi.cpp:188`), which restores the surface-size invariant by construction rather than by
+check.
+
+**Optional guard, not implemented:** compare `GetRenderSurface(0)`'s `D3DSURFACE_DESC::Width`
+against `GetEyeViewWidth()` when the flag is true, log an error and force it off on mismatch. It
+would convert any future regression (or an unexpected `SetupConfigs` re-entry) from a silent
+four-slice frame into a logged fallback to Mono. Cheap and compatible with the ownership rule, but
+no longer load-bearing now that nothing flips the flag after startup.
+
+## Fixed bug: quadruple rendering
+
+First runtime test of Stereo produced the frame below (the original bug report lived under
+`Docs/Bugs/SBS/` and has been removed; the description is retained here):
+
+* The presented frame is **four equal vertical slices, A|B|A|B**, not two eyes. Slices 1 and 3 are
+  pixel-identical (View A), slices 2 and 4 are pixel-identical (View B), so each eye half shows the
+  same double image.
+* Hard seams at 25%, 50% and 75%; terrain does not line up across the inner seams; each slice is
+  horizontally squashed; HUD elements sit at the left edge of each *eye* (x≈2% and x≈52%); the
+  reticle sits centred on the 25%/75% seams and is cut in half.
+* View A reads as a forward camera with the full HUD and viewmodel; View B as the same scene panned
+  ~15-20° right with the *other* half of the viewmodel/HUD (a split at the eye's centre, not two
+  cameras).
+
+**Suspected mechanism** (matches every symptom above, unconfirmed): SBS was entered at runtime from
+the A-button cycle, so each half-width viewport wrote only the left half of a full-width eye surface;
+the stale right halves carried the pre-toggle full-width frames, and the W → W/2 present squeeze
+placed fresh content in slices 1/3 and stale content in slices 2/4, with the surface centre — and
+therefore the composited reticle — landing exactly on the inner seam. The bug report's own "likely
+code cause" (both eye cameras rendered into each RT, or a double composite blit) does not match the
+code: each pass has its own RT (`Game.cpp:380-385`) and the composite issues exactly two blits.
+
+**Open question for the reporter:** was `MirrorEye = 2` set in `config.txt` *before launch*, or was
+SBS reached with the `A` button? If it was set before launch, the surfaces were half-width from the
+start and this mechanism is wrong — instrument the pass (log bound-RT desc, viewport, and blit
+source/dest rects per eye) before theorising further. (The suspected mechanism requires the
+three-way cycle, which is present in the build that produced the report but already removed in the
+working tree.)
+
+**Status:** the fix is confirmed on device — SBS renders a correct two-slice frame with a usable
+FOV (the second on-device bug, FOV about half of Non-VR, was the `fov` override and is fixed in
+*§4*). Standing advice for builds without the fix: set `MirrorEye = 2` in `config.txt` before
+launch and restart to change modes; do not rely on the `A` button.
 
 ## Invariants: the other three modes are untouched
 
@@ -342,15 +450,15 @@ looks unrelated to this feature.
 
 | Shared path | Used by | How Stereo stays out of the way |
 | --- | --- | --- |
-| `WinXrApi::UpdateCameraFrustum` | Mono, AER | Run in Stereo **in addition to**, never instead of. Every override of `fov` or `WindowViewport` is gated on `bEnableSBSRendering`; with Stereo off the function behaves identically. |
-| Single-pass blit (`Game.cpp:707+`) | Mono, AER | Existing pass stays in the `else` branch, unchanged, with a Stereo branch running two blits beside it. Not parameterised. |
-| A-button `Mono ↔ AER` cycle | Mono, AER | **Not modified.** Stereo is not in the cycle. |
+| `WinXrApi::UpdateCameraFrustum` | Mono, AER | Run in Stereo **in addition to**, never instead of. Its `fov` assignment (`FOVTotal`) is left intact in Stereo — the only override is the `WindowViewport` eye rect, gated on `bEnableSBSRendering`; with Stereo off the function behaves identically. |
+| Single-pass blit (`Game.cpp:706-752`) | Mono, AER | Existing pass stays in the `else` branch, unchanged, with a Stereo branch running two blits beside it. Not parameterised. |
+| A-button mode cycle (`WinXrApi.cpp:1487-1507`) | Mono, AER, SBS | **Was modified twice after this feature shipped.** An intermediate version cycled Mono → AER → SBS → Mono and set `bEnableSBSRendering` at runtime — that broke the surface-size invariant and produced the known bug. The working tree restores it: the handler is guarded on `!bEnableSBSRendering`, never writes the flag, and `A` no-ops while Stereo is active. See *The runtime toggle that shipped anyway*. |
 | AER eye flip in `PostDrawFrame` | AER | Left alone. Making it "mode-aware" would edit a working path. |
-| Red pixel write (`InGameRenderer.cpp:486-541`) | all | **Completely untouched.** See *The red pixel, generally*. |
+| Red pixel write (`InGameRenderer.cpp:486-559`) | all | The red pixel itself and its colour channels are unchanged. One additive test change exists: a green SBS marker at `InGameRenderer.cpp:536-549`, gated on `bEnableSBSRendering`, drawn below the red pixel. See *The red pixel, generally*. |
 | `overlayWidth` and overlay blit | Mono, AER | Not touched — see *Deferred*. |
-| `VR/WinXrApi.cpp:188` (`nonvr.txt` suppression) | Non-VR | Existing line unchanged; one additive line beside it. The only shared-path change in the feature, and it is a line being *disabled*. |
-| Eye surface creation | all | Sizes off `GetEyeViewWidth()`, which is identity unless Stereo is active. |
-| `MirrorEye` semantics | Mono, AER, Non-VR | Values 0 and 1 keep their exact meaning. Only the collapse at `Game.cpp:1470` changes, and provably not for 0 or 1. |
+| `VR/WinXrApi.cpp:188` (`nonvr.txt` suppression) | Non-VR | Existing line unchanged; one additive line beside it. The only shared-path change **of the original feature**, and it is a line being *disabled*. (The later A-button cycle is a separate change, above.) |
+| Eye surface creation | all | Sizes off `GetEyeViewWidth()`, which is identity unless Stereo is active **at startup** — and the surfaces are never resized afterwards, which is why nothing may flip the flag later (the working-tree A-button guard is what keeps that true). |
+| `MirrorEye` semantics | Mono, AER, Non-VR | Values 0 and 1 keep their exact meaning. Only the collapse at `Game.cpp:1463-1477` changes, and provably not for 0 or 1. |
 
 A Stereo branch a few lines longer is always cheaper than a conditional threaded through code the
 other three modes depend on. Where both are unavoidable, the shared function keeps its original body
@@ -358,20 +466,29 @@ and the new behaviour lives behind one clearly-labelled early branch.
 
 ## Risks
 
+* **The runtime toggle invalidated the surface-size invariant** — already realised as a bug, not a
+  hypothetical. See *The runtime toggle that shipped anyway* and *Fixed bug: quadruple rendering*.
+  The working-tree fix (SBS edges removed from the A-button cycle) restores the invariant by
+  construction; the optional desc-width guard was not implemented. Any future work that flips
+  `bEnableSBSRendering` after `OnGameFinishInit` must recreate the eye/scope surfaces or reintroduce
+  that guard.
 * **Flat image that looks correct.** The most likely silent failure. If both passes in a frame end up
   using the same `eye` value, the image is split perfectly, the halves land in the right places, the
   red pixel is correct, the projection is right — and there is **no depth at all**. Nothing errors and
   nothing looks broken. Check the `eye` argument before investigating anything else if SBS "works" but
   reads as flat.
-* **The projection, not the blit, is the likely first visible failure.** In Stereo two aspect sources
-  disagree, and only `WindowViewport` had a precedent in this codebase. The `Renderer.h:49-51`
-  comment means one frustum is not enough either. If the image is squashed, suspect `fov` first. A
-  too-wide result at a 1:1 container is the documented consequence of halving, not a regression.
+* **The projection, not the blit, is the likely first visible failure.** The projection aspect comes
+  from `WindowViewport`, which both frustums need (`Renderer.h:49-51`). If the image is squashed,
+  suspect the eye-rect override first — but do **not** reach for `fov`: it is an angle and must stay
+  at `FOVTotal` (overwriting it with an aspect number already happened once and collapsed Stereo's
+  FOV; that override is removed). A too-wide result at a 1:1 container is the documented consequence
+  of halving, not a regression.
 * **Red pixel.** Any letterbox margin, a re-ordered blit, or a missing corner restore desyncs the
   compositor, and the top-left corner is mandatory. This is only verifiable on device with a pixel
   probe.
-* **Scope composite surface is unverified.** See *Scope and zoom*. The diagnostic is temporary and
-  must not be shipped.
+* **Scope composite did not survive to release.** See *Scope and zoom* — the shipped scope is
+  full-screen instead of a floating reticle (README *Known Bugs*), and the `[ScopeSBS]` diagnostic
+  is still in the build; it is the starting point for that fix.
 * **Two eye surfaces at half width is a reduction in VRAM, not an increase.** No memory concern.
   Container RAM is still wiped every start, so this is the cheap direction.
 * **HUD and world-space 2D overlays** are drawn as world-space quads through the frustum projection,
@@ -387,12 +504,25 @@ and the new behaviour lives behind one clearly-labelled early branch.
 
 ## Verification
 
-**Nothing here has been run on a headset.** The feature is implemented and builds clean, and that is
-the entirety of the evidence. Everything below is still to do.
+**Runtime status:** the first test failed — four slices instead of two eyes (see *Fixed bug:
+quadruple rendering*) — and both causes were fixed and re-tested on device before release: correct
+two-slice frame, usable FOV. The checklist below is the full acceptance list; anything not
+explicitly confirmed during those tests is still open, and the known scope limitation (*Scope and
+zoom*) is expected behaviour as shipped, not a checklist failure.
 
 Checkable without a headset — `Tools/XrAPI/XrAPITestUDP` on the desktop, `Send UDP` ticked at
 localhost:
 
+* **The frame is exactly two slices, not four.** This is now the first gate, ahead of everything
+  else: seams only at 50%, no interior seams at 25% or 75%, no stale content beside a fresh view.
+* **The A button cannot reach Stereo.** With `MirrorEye = 0` or `1`, press `A` repeatedly: only
+  Mono ⇄ AER, never SBS. With `MirrorEye = 2`, press `A`: a complete visual no-op (both
+  `bEnableSBSRendering` and `bEnableAltEyeRendering` unchanged). This is the working-tree fix's own
+  acceptance test, and it replaces the old "cycle into SBS at runtime" reproduction — that path
+  should now be impossible.
+* If the four-slice frame ever reappears, instrument the pass before theorising (bound-RT desc,
+  viewport, blit source/dest rects per eye) — the desc-width guard that would have caught it was
+  not implemented.
 * **Mono, AER, and Non-VR are unchanged. This is the primary gate, and it is checked first.** Not
   "looks the same" — the same: same `MODE_VR` / `MODE_3D` on the wire, same eye counts, same red
   pixel, same projection, same A-button behaviour, same 6DOF in Non-VR, with Stereo off. Full
@@ -424,8 +554,10 @@ Requires a headset:
 
 ## Deferred, with reasons
 
-* **ConfTool** does not offer Stereo and will clobber a hand-set `MirrorEye = 2` on save. Accepted for
-  now: `config.txt` is sufficient. Handled separately; nothing in this document depends on it.
+* **ConfTool offers Stereo.** Contrary to an earlier revision of this document, the ConfTool build in
+  this tree has a `chkSBS3D` checkbox that writes `MirrorEye = 2`, so there is no clobbering problem
+  for a hand-set config. Its Non-VR handler unchecks both AER and SBS when seated mode is enabled
+  (the SBS half of that is in the working tree, uncommitted).
 * **Overlay clipping** (loading screen, HUD, pause menu) does not bite under the stated assumptions.
   `overlayWidth = max(viewH, viewW) * UIOverlayRenderScale`, default `0.5`. At 2:1 that is
   `max(H, 2H) * 0.5 = H`, and the eye width is `W/2 = H` — exactly equal. It also holds for 1:1 and

@@ -352,17 +352,16 @@ void Game::PreDrawEye(Renderer* renderer, float deltaTime, int eye)
 	vr->UpdateCameraFrustum(&renderer->frustum, eye);
 	vr->UpdateCameraFrustum(&renderer->frustum2, eye);
 
-	//Stereo SBS only: UpdateCameraFrustum sets fov to the full container aspect, but each eye
-	//image is half as wide, so both the projection and the window viewport have to be halved
-	//to match. Both frustums need it - overriding only WindowViewport is the easy mistake here
+	//Stereo SBS only: each eye renders into a half-width surface, so both window viewport rects
+	//have to be eye-sized. The game derives the projection aspect from WindowViewport itself
+	//(SetCameraMatrices reads left/right/top/bottom), so the fov angle must NOT be touched here -
+	//it is an angle in radians (FOVTotal from fov.txt). An earlier revision overwrote it with
+	//eyeWidth/eyeHeight, an aspect ratio, which is what collapsed the Stereo FOV.
+	//Both frustums need the rect - overriding only one is the easy mistake here
 	if (bEnableSBSRendering)
 	{
 		short eyeWidth = static_cast<short>(GetEyeViewWidth());
 		short eyeHeight = static_cast<short>(GetEyeViewHeight());
-		float eyeAspect = static_cast<float>(eyeWidth) / static_cast<float>(eyeHeight);
-
-		renderer->frustum.fov = eyeAspect;
-		renderer->frustum2.fov = eyeAspect;
 
 		sRect& window = renderer->frustum.WindowViewport;
 		window.top = 0;

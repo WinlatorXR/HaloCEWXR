@@ -528,6 +528,7 @@ namespace HWXR_ConfEdit
             {
                 chkSeatedNonVR.Text = "TRUE";
                 chkAER.Checked = false;
+                chkSBS3D.Checked = false;
                 lblNonVRWarn.Visible = true;
 
                 string nonVRPath = Path.Combine(Application.StartupPath, nonVRFile);
@@ -605,7 +606,7 @@ namespace HWXR_ConfEdit
 
         private void chkSBS3D_CheckedChanged(object sender, EventArgs e)
         {
-            if (chkAER.Checked)
+            if (chkSBS3D.Checked)
             {
                 chkSBS3D.Text = "TRUE";
                 chkSeatedNonVR.Checked = false;

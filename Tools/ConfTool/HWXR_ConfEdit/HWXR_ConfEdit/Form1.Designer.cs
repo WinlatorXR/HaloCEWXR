@@ -654,10 +654,10 @@
             this.lblNonVRWarn.ForeColor = System.Drawing.SystemColors.GrayText;
             this.lblNonVRWarn.Location = new System.Drawing.Point(21, 523);
             this.lblNonVRWarn.Name = "lblNonVRWarn";
-            this.lblNonVRWarn.Size = new System.Drawing.Size(373, 26);
+            this.lblNonVRWarn.Size = new System.Drawing.Size(395, 26);
             this.lblNonVRWarn.TabIndex = 50;
             this.lblNonVRWarn.Text = "NOTE: Non-VR Mode Scales Head Rotation In Windowed Mode,\r\nEdit nonvr.txt to adjus" +
-    "t scale (default 2x), AER 3D disabled";
+    "t scale (default 2x), AER and SBS 3D disabled";
             this.lblNonVRWarn.Visible = false;
             // 
             // label21

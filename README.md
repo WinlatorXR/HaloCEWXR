@@ -1,4 +1,4 @@
-# HWXR OUT NOW! - MULTIPLAYER UPDATE!
+# HWXR OUT NOW! - MULTIPLAYER AND SBS 3D UPDATE!
 
 # < [Click here to view releases for HWXR](https://github.com/bigelod/HWXR-Release) > 
 
@@ -13,6 +13,7 @@ NOTE: While it *is* still a PC VR mod for Halo CE, it is designed to run within 
 Code added or modified from the parent project in this fork/port to WinlatorXR's XrApi is subject to the [LGPLv3 license](https://www.gnu.org/licenses/lgpl-3.0.en.html) so that others may adapt it for their own C++ PC VR games and mods as well!
 
 **Note: This is a Halo CE PC VR mod that makes breaking changes from the parent mod it's based on: [HaloCEVR mod by LivingFray](https://github.com/LivingFray/HaloCEVR), please do not spam that developer with requests or issues related to this conversion!**
+
 
 # Credits
 
@@ -30,7 +31,8 @@ Thanks to ☆- Tee -☆ from the TeamBeef Discord for the idea of the combined U
 
 Thanks to gibst4r from the TeamBeef Discord for the idea of combined 6DOF motion plus a Non-VR mode (in the ConfTool)
 
-Thanks to MasoElCaveman for fixing multiplayer in their [Pull Request](https://github.com/LivingFray/HaloCEVR/pull/153) for the original PCVR mod! Note: This was then adapted to HWXR with the help of Big Pickle (OpenCode Zen) AI
+Thanks to MasoElCaveman for fixing multiplayer in their [Pull Request](https://github.com/LivingFray/HaloCEVR/pull/153) for the original PCVR mod! Note: This was then adapted to HWXR with the help of Big Pickle (OpenCode Zen) AI, which also helped add experimental SBS 3D
+
 
 # Current way of running the game in WinlatorXR:
 
@@ -75,6 +77,7 @@ We now have two ways to do this
 
 NOTE: If you start this on a PC or other device and it doesn't get past the loading HALO screen, it's not receiving the UDP data expected from WinlatorXR or the UDP Test app!
 
+
 # Done:
 
 * Investigate ways to enable audio without massive slowdown (known issue of Halo CE on WinlatorXR right now)
@@ -100,18 +103,26 @@ NOTE: If you start this on a PC or other device and it doesn't get past the load
 * Ability to disable thumbstick move (automatically enables the above boundless mode)
 * Ability to disable thumbstick turn entirely
 * AER stereo 3D support
+* Experimental SBS 3D support (toggled via the HWXR_ConfTool, with known limitations on weapon scopes in Known Bugs section)
 * Optional mode to combine Reload and Use buttons
 * Optional Seated Non-VR mode (play like a regular game, with added 6DOF motion tracking)
 
 
 # Stretch-Goal(s) / Unlikely Bonus Features:
 
-* Restore the mirror window or show that instead of the main game window, and enable SBS with it via creation of the /sbs file (for true 3D depth)
 * Support left/right hand flipping for the movement and turn sticks
+
 
 # Known Bugs
 
-* HUD UI glitches out temporarily when a cutscene ends and/or getting out of vehicles
+* Slight camera glitching when getting in and out of the vehicles
+* No virtual crouch impact on camera (clicking the button will still let you pass through barriers)
+* Loading a checkpoint while in a vehicle can be glitchy, exit and re-enter the vehicle
+* No recentre when pressing and holding the menu button (use HMD reset instead)
+* Weapon scope in SBS mode takes up the entire screen rather than a floating scope reticle
+* Multiplayer HUD follows the gun instead of the head, this is a known bug
+* Multiplayer HUD icons seem to be placed incorrectly for markers
+* Multiplayer can still have occasional glitches like player teleporting or strange reloads
 
 
 # WinlatorXR Controls:
@@ -130,7 +141,7 @@ NOTE: If you start this on a PC or other device and it doesn't get past the load
 * X - Switch Grenades
 * Y - Flashlight
 * B - Reload (in pause/cutscene toggle two handed mode on/off)
-* A - Action (in pause/cutscene toggle between mono, AER 3D, or SBS 3D)
+* A - Action (in pause/cutscene toggle between mono and AER 3D if not using SBS 3D mode)
 
   ![Controls](WinXR_HaloCE_Controls.png)
 
