@@ -94,6 +94,7 @@ protected:
 	} cachedViewModel;
 
 	UnitDynamicObject* weaponFiredPlayer = nullptr;
+	HaloID weaponFiredPlayerID{ 0xFFFF, 0xFFFF };
 	Vector3 realPlayerPosition;
 	Vector3 realPlayerAim;
 

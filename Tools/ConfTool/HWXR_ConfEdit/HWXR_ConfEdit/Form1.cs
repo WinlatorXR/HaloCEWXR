@@ -259,6 +259,10 @@ namespace HWXR_ConfEdit
             {
                 EditConfFile("MirrorEye = ", "1");
             }
+            else if (chkSBS3D.Checked)
+            {
+                EditConfFile("MirrorEye = ", "2");
+            }
             else
             {
                 EditConfFile("MirrorEye = ", "0");
@@ -448,6 +452,7 @@ namespace HWXR_ConfEdit
             {
                 chkAER.Text = "TRUE";
                 chkSeatedNonVR.Checked = false;
+                chkSBS3D.Checked = false;
             }
             else
             {
@@ -595,6 +600,20 @@ namespace HWXR_ConfEdit
                 {
                     File.Delete(thumbSwapPath);
                 }
+            }
+        }
+
+        private void chkSBS3D_CheckedChanged(object sender, EventArgs e)
+        {
+            if (chkAER.Checked)
+            {
+                chkSBS3D.Text = "TRUE";
+                chkSeatedNonVR.Checked = false;
+                chkAER.Checked = false;
+            }
+            else
+            {
+                chkSBS3D.Text = "FALSE";
             }
         }
     }

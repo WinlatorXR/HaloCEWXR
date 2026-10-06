@@ -129,8 +129,8 @@ NOTE: If you start this on a PC or other device and it doesn't get past the load
 * Left Menu Button - Escape / Menu (hold to recenter currently not implemented)
 * X - Switch Grenades
 * Y - Flashlight
-* B - Reload
-* A - Action
+* B - Reload (in pause/cutscene toggle two handed mode on/off)
+* A - Action (in pause/cutscene toggle between mono, AER 3D, or SBS 3D)
 
   ![Controls](WinXR_HaloCE_Controls.png)
 

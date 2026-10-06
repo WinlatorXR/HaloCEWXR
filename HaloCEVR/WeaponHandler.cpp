@@ -1436,6 +1436,7 @@ void WeaponHandler::RelocatePlayer(HaloID& PlayerID)
 	weaponFiredPlayer = static_cast<UnitDynamicObject*>(Helpers::GetDynamicObject(PlayerID));
 	if (weaponFiredPlayer)
 	{
+		weaponFiredPlayerID = PlayerID;
 		// TODO: Handedness
 		Matrix4 controllerPos = GetDominantHandTransform();
 
@@ -1856,9 +1857,14 @@ void WeaponHandler::PostFireWeapon(HaloID& weaponID, short param2)
 
 	if (weaponFiredPlayer)
 	{
-		weaponFiredPlayer->position = realPlayerPosition;
-		weaponFiredPlayer->aim = realPlayerAim;
+		weaponFiredPlayer = static_cast<UnitDynamicObject*>(Helpers::GetDynamicObject(weaponFiredPlayerID));
+		if (weaponFiredPlayer)
+		{
+			weaponFiredPlayer->position = realPlayerPosition;
+			weaponFiredPlayer->aim = realPlayerAim;
+		}
 		weaponFiredPlayer = nullptr;
+		weaponFiredPlayerID = { 0xFFFF, 0xFFFF };
 	}
 }
 
@@ -1878,8 +1884,13 @@ void WeaponHandler::PostThrowGrenade(HaloID& playerID)
 {
 	if (weaponFiredPlayer)
 	{
-		weaponFiredPlayer->position = realPlayerPosition;
-		weaponFiredPlayer->aim = realPlayerAim;
+		weaponFiredPlayer = static_cast<UnitDynamicObject*>(Helpers::GetDynamicObject(weaponFiredPlayerID));
+		if (weaponFiredPlayer)
+		{
+			weaponFiredPlayer->position = realPlayerPosition;
+			weaponFiredPlayer->aim = realPlayerAim;
+		}
 		weaponFiredPlayer = nullptr;
+		weaponFiredPlayerID = { 0xFFFF, 0xFFFF };
 	}
 }

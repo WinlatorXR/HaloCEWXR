@@ -364,7 +364,29 @@ void Hooks::H_DrawFrame(Renderer* param1, short param2, short* param3, float tic
 		reinterpret_cast<IDirect3DDevice9ExWrapper*>(Helpers::GetDirect3DDevice9())->bIgnoreNextEnd = true;
 	}
 
-	if (!Game::instance.bAltEyeRender) {
+	//Stereo SBS draws both eyes every frame. This branch is tested first so it stays
+	//authoritative even though the AER toggle can still be flipped on at runtime
+	if (Game::instance.bEnableSBSRendering) {
+		// Draw left eye
+		Game::instance.PreDrawEye(param1, deltaTime, 0);
+		VR_PROFILE_START(Hooks_DrawFrame_DrawLeftEye);
+		DrawFrame.Original(param1, param2, param3, tickProgress, deltaTime);
+		VR_PROFILE_STOP(Hooks_DrawFrame_DrawLeftEye);
+		Game::instance.PostDrawEye(param1, deltaTime, 0);
+
+		//Suppress the scene Begin/End of the second pass, exactly as the scope pass does
+		//for the pass that follows it
+		reinterpret_cast<IDirect3DDevice9ExWrapper*>(Helpers::GetDirect3DDevice9())->bIgnoreNextStart = true;
+		reinterpret_cast<IDirect3DDevice9ExWrapper*>(Helpers::GetDirect3DDevice9())->bIgnoreNextEnd = true;
+
+		// Draw right eye
+		Game::instance.PreDrawEye(param1, deltaTime, 1);
+		VR_PROFILE_START(Hooks_DrawFrame_DrawRightEye);
+		DrawFrame.Original(param1, param2, param3, tickProgress, deltaTime);
+		VR_PROFILE_STOP(Hooks_DrawFrame_DrawRightEye);
+		Game::instance.PostDrawEye(param1, deltaTime, 1);
+	}
+	else if (!Game::instance.bAltEyeRender) {
 		// Draw left eye
 		Game::instance.PreDrawEye(param1, deltaTime, 0);
 		VR_PROFILE_START(Hooks_DrawFrame_DrawLeftEye);
@@ -831,10 +853,15 @@ void Hooks::H_FireWeapon(HaloID param1, short param2)
 
 	Game::instance.PreFireWeapon(param1, param2);
 
-	FireWeapon.Original(param1, param2);
+	__try {
+		FireWeapon.Original(param1, param2);
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER) {
+		// If the game throws mid-fire, ensure we don't leave the local biped
+		// relocated/aim-overridden and don't corrupt the object pool.
+	}
 
 	Game::instance.PostFireWeapon(param1, param2);
-
 }
 
 

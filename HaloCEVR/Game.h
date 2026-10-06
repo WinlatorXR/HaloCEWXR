@@ -80,6 +80,11 @@ public:
 	float MetresToWorld(float m) const;
 	float WorldToMetres(float w) const;
 
+	//Size of a single eye image. Identical to the view size unless SBS is active,
+	//in which case the width is halved and the height is untouched
+	UINT GetEyeViewWidth() const;
+	UINT GetEyeViewHeight() const;
+
 	bool GetWorldWeaponAim(Vector3& outPosition, Vector3& outAim, Vector3& upDir) const;
 
 	bool IsMultiplayerSession() const;
@@ -102,6 +107,12 @@ public:
 
 	bool bEnableAltEyeRendering = false;
 	bool bAltEyeRender = false;
+	bool bEnableSBSRendering = false;
+
+	//Stereo SBS only: set when the scope pass actually ran this frame, so PostDrawFrame knows
+	//whether to composite the scope surface. scopeSurfaces[0] is cleared to opaque black every
+	//frame, so blitting it unconditionally would black out the screen
+	bool bScopeRenderedThisFrame = false;
 
 	bool bCombineUseReload = false;
 	bool bAlwaysTwoHand = false;

@@ -28,9 +28,9 @@ inside the container, and sends haptics/FOV back the same way.
 * Remote `upstream` → `https://github.com/LivingFray/HaloCEVR.git`
 * Remote `origin` → `https://github.com/WinlatorXR/HaloCEWXR.git`
 * `git merge-base upstream/master master` → `0b415fc9` (the fork point)
-* **~125 fork commits** on top of upstream, first fork commit `5469353` "First Commit" (2025-08-21),
-  most recent `bf9992c` "Left handed mode improved" (2026-03-19)
-* `git diff --stat upstream/master master` → **89 files changed, ~9.4k insertions, ~26.7k deletions**
+* **127 fork commits** on top of upstream, first fork commit `08a0392` "Update README.md" (2025-08-21),
+  most recent `32cb4a1` "Prep for the next stage of development" (2026-09-28)
+* `git diff --stat upstream/master master` → **95 files changed, 11,471 insertions, 26,741 deletions**
   (the large deletion count is mostly a vendored copy of `ThirdParty/nlohmann/json.hpp` (~25k lines)
   that upstream carries and this fork no longer needs, plus the removal of OpenVR haptics config)
 * Internal project/solution names are **not** renamed — the assembly, `.sln`, `.vcxproj`, macros and
@@ -49,26 +49,29 @@ of `IVR` and *patches* the shared engine-facing code where WinlatorXR's constrai
 | Upstream artifact | Fork status |
 | --- | --- |
 | `VR/OpenVR.{cpp,h}` | **Removed from the build** (`HaloCEVR.vcxproj` no longer compiles it); file retained on disk as a reference |
-| `VR/VREmulator.{cpp,h}` | Removed from build; the `Emulated-VR` solution configuration still exists but its `vr = new VREmulator()` line is commented out (`Game.cpp:47`) |
-| `VR/WinXrApi.{cpp,h}` | **New** — the active `IVR` implementation (`Game.cpp:49`) |
+| `VR/VREmulator.{cpp,h}` | Removed from build; the `Emulated-VR` solution configuration still exists but its `vr = new VREmulator()` line is commented out (`Game.cpp:82`) |
+| `VR/WinXrApi.{cpp,h}` | **New** — the active `IVR` implementation (`Game.cpp:84`) |
 | `VR/WinXrApiUDP.{cpp,h}` | **New** — Winsock2 listener/dispatcher |
 | `VR/UDP_NoThread/WinXrApiUDP.*` | **New** — alternative single-threaded receive variant, not in the build |
-| `WeaponHapticsConfig.{cpp,h}` | **Deleted** — per-weapon haptics reimplemented as plain `config.txt` float properties; `IVR::SendHapticVibration` re-documented in `IVR.h:66` |
-| `Extras/Bindings/actions.json`, `haptics.json`, `manifest.py`, `HaloCEVR/knuckles_right.json` | **Deleted** — no SteamVR action manifest is needed |
+| `WeaponHapticsConfig.{cpp,h}` | **Deleted** — per-weapon haptics reimplemented as plain `config.txt` float properties; `IVR::SendHapticVibration` re-documented in `IVR.h:67` |
+| `Extras/Bindings/haptics.json`, `HaloCEVR/knuckles_right.json` | **Deleted** — no SteamVR haptics manifest is needed |
+| `Extras/Bindings/actions.json`, `Extras/Bindings/manifest.py` | **Modified, not deleted** — the SteamVR vibration actions were stripped out (8 and 10 lines removed respectively); the files remain as inert leftovers |
 | `ThirdParty/nlohmann/json.hpp` (~25k lines) | **Deleted** — was only for the haptics JSON |
-| `Extras/Bindings/*.json` (knuckles/touch left+right) | Kept but gutted (11 lines each) |
+| `Extras/Bindings/*.json` (knuckles/touch left+right) | Kept, with the `haptics` arrays emptied to `[]` — 11 lines changed per file, so they are still 318–324 lines each, not "gutted to 11 lines" |
 | `openvr_api.dll` shipping (`makerelease.bat`) | Commented out |
 | `SendInput()` synthetic Escape key (upstream `InputHandler.cpp`) | **Commented out** — no OS-level key injection; the WinlatorXR menu owns that input |
-| Desktop mirror window / shared-texture compositor path | **Disabled** — the container's own surface is the display; `DrawEye`/`PostDrawFrame`/`CreateSharedTarget`'s `eyeSurface_VR` mirroring is commented out |
+| Parent's mirror **device** path (`WinXrApi::DrawEye`, `WinXrApi::PostDrawFrame`, `mirrorDevice` creation, `OnGameFinishInit`'s mirror window) | **Disabled** — both function bodies are commented out (`WinXrApi.cpp:1545-1600`), as is the mirror-device creation in `OnGameFinishInit` (`WinXrApi.cpp:389-448`). The container's own surface is the display |
+| **`Game::PostDrawFrame`'s `StretchRect` blit to the backbuffer** | **Live and load-bearing** — this is the actual present path, not dead code. The blits at `Game.cpp:622-623` (Stereo) and `Game.cpp:670` (Mono/AER) are guarded by `c_DrawMirror` / `mirrorSource` at `Game.cpp:584`, both of which the fork forces on. `DrawMirror = false` leaves the window on the splash screen |
+| `WinXrApi::CreateSharedTarget`'s `eyeSurface_Game[0/1][0]` eye surfaces | **Live** (`WinXrApi.cpp:1603-1617`) — these are the sources for the blit above, not a compositor hand-off |
 | Upstream 3DOF-aiming mode (`bUse3DOFAiming`, `c_3DOFWeaponOffset`, `c_3DOFWeaponSmoothingAmount`) | **Deleted** — irrelevant to a headset-only target |
-| `Game::Shutdown()` body | **Unreachable** — `return;` on the first line with the comment "Don't allow shutdown for WinlatorXR" (`Game.cpp:70-71`) |
-| `settingsMenu->CreateMenus()` in `OnInitDirectX` | **Commented out** with `//!!! WinlatorXR specific code change !!!` (`Game.cpp:180-181`) — the in-game settings menu is not built; the external ConfTool is used instead |
+| `Game::Shutdown()` body | **Unreachable** — `return;` on the first line with the comment "Don't allow shutdown for WinlatorXR" (`Game.cpp:103-106`) |
+| `settingsMenu->CreateMenus()` in `OnInitDirectX` | **Commented out** with `//!!! WinlatorXR specific code change !!!` (`Game.cpp:215-216`) — the in-game settings menu is not built; the external ConfTool is used instead |
 
 ## The WinlatorXR XrAPI integration (the core of this fork)
 
 ### 1. Activation handshake — marker files on a filesystem path
 
-On `WinXrApi::Init()` (`WinXrApi.cpp:170-294`) the mod probes for the container's shared drive and
+On `WinXrApi::Init()` (`WinXrApi.cpp:167-385`) the mod probes for the container's shared drive and
 tells WinlatorXR "I am a VR game" by writing plain files:
 
 * `Z:/tmp/xr/vr` — created if `Z:/` exists. Contains the text `VR`.
@@ -105,18 +108,19 @@ client0
   FOV_V                   floats[27]
   <OpenXR Frame ID int>   -> Game::instance.OpenXRFrameID
   <21 x 'T'/'F'>          -> buttonBools[0..20]
-  <HMD name string>       -> parsed but deliberately ignored (WinXrApi.cpp:558)
+  <HMD name string>       -> present in the packet but never read; the extraction is
+                             commented out at `WinXrApi.cpp:569` (`//>> hmdString;`)
 ```
 
-**28 floats exactly.** The comment block documenting the layout lives at `WinXrApi.cpp:594-604`, and
-a real captured packet is quoted at `WinXrApi.cpp:538`.
+**28 floats exactly.** The comment block documenting the layout lives at `WinXrApi.cpp:605-615`, and
+a real captured packet is quoted at `WinXrApi.cpp:549`.
 
-Button string order (`WinXrApi.cpp:602-604`): `L_GRIP, L_MENU, L_THUMBSTICK_PRESS, L_THUMBSTICK_LEFT,
+Button string order (`WinXrApi.cpp:613-615`): `L_GRIP, L_MENU, L_THUMBSTICK_PRESS, L_THUMBSTICK_LEFT,
 L_THUMBSTICK_RIGHT, L_THUMBSTICK_UP, L_THUMBSTICK_DOWN, L_TRIGGER, L_X, L_Y, R_A, R_B, R_GRIP,
 R_THUMBSTICK_PRESS, R_THUMBSTICK_LEFT, R_THUMBSTICK_RIGHT, R_THUMBSTICK_UP, R_THUMBSTICK_DOWN,
 R_TRIGGER`, plus the v0.3 extras `IS_IMMERSIVE` and `IS_SBS` at indices 19 and 20. Only index 19 is
-actually consumed (Non-VR mode, `WinXrApi.cpp:588`); SBS is parsed and dropped because the mirror
-window it was designed for does not exist here.
+actually consumed (Non-VR mode, `WinXrApi.cpp:597-600`); the game's stereo format is decided
+game-side, so `IS_SBS` is parsed into `buttonBools` and dropped.
 
 The parsed data lands in the `WinXrApi` public fields (`HMDPos`, `HMDQuat`, `LHandPos`,
 `RHandQuat`, `LThumbstick`, `LTrigger`, `LGrip`, `LClick`, `R_A`, `R_B`, …) which stand in for the
@@ -134,9 +138,9 @@ there is no `WaitGetPoses`/`Submit` to synchronise against. The fork invents its
 * The receiver thread compares the incoming frame ID against the one the game last rendered
   (`WinXrApiUDP.cpp:88-94`). A repeat sets `Game::instance.OpenXRFrameWait = 1` and the packet is
   dropped.
-* `InputHandler::UpdateInputs()` and `InputHandler::UpdateMouseInfo()` early-return while
-  `OpenXRFrameWait == 1` (`InputHandler.cpp:71`, `InputHandler.cpp:307`), freezing input until fresh
-  tracking arrives.
+* `InputHandler::UpdateInputs()` and `InputHandler::UpdateCamera()` early-return while
+  `OpenXRFrameWait == 1` (`InputHandler.cpp:242`, `InputHandler.cpp:499`), freezing input until fresh
+  tracking arrives. (`UpdateMouseInfo` has no such guard.)
 * `InGameRenderer::DrawRenderTarget()` draws a **10x10 px quad in the top-left corner of the last
   pass**, coloured `D3DCOLOR_ARGB(255, OpenXRFrameID, 0, RenderEyeValue)`
   (`InGameRenderer.cpp:487-541`). WinlatorXR's `renderer.c` scrapes that pixel to know which eye and
@@ -148,30 +152,33 @@ currently being drawn.
 
 ### 4. Haptics and FOV out — UDP port 7278
 
-`WinXrApi::SendHapticVibration()` (`WinXrApi.cpp:486-517`) sends a 6-field ASCII packet to
+`WinXrApi::SendHapticVibration()` (`WinXrApi.cpp:492-528`) sends a 6-field ASCII packet to
 `127.0.0.1:7278`:
 
 ```
-<leftVibration> <rightVibration> <mode> <aerFlag> <targetFovW> <targetFovH>
+<leftVibration> <rightVibration> <MODE_VR> <MODE_3D> <targetFovW> <targetFovH>
 ```
 
-`mode` is `1` for VR or `2` for Non-VR; `aerFlag` is `2` when AER is on. It is emitted on every
-`SendHapticVibration` call and once at `Init()`. Per-weapon amplitudes come from new
-`config.txt` float properties (`PlasmaPistolHapticStrength` … `FuelRodHapticStrength`,
-`Game.cpp:1203-1213`), resolved in `WeaponHandler::HandleWeaponHaptics()`
-(`WeaponHandler.cpp:922-970`). This replaces the parent's OpenVR `vr::VRAction`/haptics JSON path.
+`MODE_VR` is `1` for VR or `2` for Non-VR. `MODE_3D` is the XrAPI stereo-format field: `0` = mono,
+`1` = side-by-side, `2` = AER. It is derived from the render mode at `WinXrApi.cpp:507-516` and again
+at the startup send (`WinXrApi.cpp:369-382`), and is emitted on every `SendHapticVibration` call and
+once at `Init()`. Per-weapon amplitudes come from new `config.txt` float properties
+(`PlasmaPistolHapticStrength` … `FuelRodHapticStrength`, `Game.cpp:1344-1354`), resolved in
+`WeaponHandler::HandleWeaponHaptics()` (`WeaponHandler.cpp:1794-1843`). This replaces the parent's
+OpenVR `vr::VRAction`/haptics JSON path.
 
 **FOV is negotiated, not assumed.** The container reports its FOV_H / FOV_V; the mod applies a
-six-variable affine transform loaded from `VR/fov.txt` and echoes the *result* back:
+four-variable affine transform loaded from `VR/fov.txt` and echoes the *result* back:
 
 ```
 FOVH = fovVarA * floats[26] + fovVarB
-FOVH = fovVarC * floats[27] + fovVarD      (typo in comment; the FOVV line is this one)
+FOVV = fovVarC * floats[27] + fovVarD
 ```
 
-`fovVarA..fovVarD` are read line-by-line from `VR/fov.txt` with `104.5`/`104.5` defaults for
-`fovVarE/F` (`WinXrApi.cpp:121-165`, defaults at `WinXrApi.h:227-232`). This is how one build works
-across Quest 3, Quest 3S, Pico 4 Ultra and desktop windows.
+`fovVarA..fovVarD` are read line-by-line from `VR/fov.txt`, alongside `fovVarE/F` (default `104.5`),
+which are echoed straight back to WinlatorXR as the target FOV (`WinXrApi.cpp:120-165`, defaults at
+`WinXrApi.h:225-232`; applied at `WinXrApi.cpp:672-673`). This is how one build works across Quest 3,
+Quest 3S, Pico 4 Ultra and desktop windows.
 
 ### 5. The `IVR` interface, reimplemented
 
@@ -180,16 +187,16 @@ across Quest 3, Quest 3S, Pico 4 Ultra and desktop windows.
 `OpenVR`:
 
 * `GetViewWidth/Height()` return `GetSystemMetrics(SM_CXSCREEN/SM_CYSCREEN)` — the container window
-  *is* the VR surface (`WinXrApi.cpp:519-525`).
+  *is* the VR surface (`WinXrApi.cpp:530-536`).
 * `GetViewWidthStretch()`, `GetViewHeightStretch()`, `GetAspect()` all return `1.0f`; `GetScopeWidth/Height()`
   are hardcoded `800x600` — there is no HMD to read render-scale from.
 * `SetMouseVisibility`, `GetMousePos`, `GetMouseDown`, `RegisterBoolInput/GetBoolInput/
   RegisterVector2Input/GetVector2Input` are a **fake input layer**. `RegisterBoolInput` just returns
   an index into a 14-entry `bindings[]` table; `GetBoolInput` reads `bPressed`; `GetVector2Input`
   reads `axes1D[4]`. The real mapping from Quest buttons to game actions is hardcoded in
-  `WinXrApi::UpdateInputs()` (`WinXrApi.cpp:1010-1186`) rather than being user-rebindable via
+  `WinXrApi::UpdateInputs()` (`WinXrApi.cpp:1021-1197`) rather than being user-rebindable via
   SteamVR — there is a `//TODO: New remap system to allow more control remapping(s) for XrAPI?`
-  at `WinXrApi.cpp:1037`.
+  at `WinXrApi.cpp:1048`.
 * `ShowKeyboard` / `IsKeyboardVisible` / `HideKeyboard` / `GetKeyboardInput` are keyboard-emulation
   stubs for WinlatorXR's own on-screen keyboard, not a SteamVR overlay keyboard.
 * `SendHapticVibration` is the only output path (see above).
@@ -197,34 +204,95 @@ across Quest 3, Quest 3S, Pico 4 Ultra and desktop windows.
 ### 6. Window / display handling
 
 * `Game::OnInitDirectX` strips `WS_THICKFRAME | WS_BORDER | WS_CAPTION` and `SetWindowPos`es the
-  game window to the full screen (`Game.cpp:126-148`) — the container's window *is* the VR viewport,
+  game window to the full screen (`Game.cpp:156-184`) — the container's window *is* the VR viewport,
   so the red pixel has to land in the exact corner.
-* `Game::PostDrawFrame` forces the window rect to the full render target and rewrites the mirror
-  aspect maths to use `sWidth`/`sHeight` instead of the old 640x480 assumption, explicitly to "Remove
-  the black borders for WinlatorXR" (`Game.cpp:506-555`). The red pixel cannot tolerate letterboxing.
+* `Game::PostDrawFrame` forces the window rect to the full render target (`Game.cpp:578-582`) and
+  rewrites the mirror aspect maths to use `sWidth`/`sHeight` instead of the old 640x480 assumption,
+  explicitly to "Remove the black borders for WinlatorXR" (`Game.cpp:588-594`, the reassignment itself
+  at `Game.cpp:627-629`). The red pixel cannot tolerate letterboxing. The same function then performs
+  the **actual present blit** — one `StretchRect` per eye, see the mirror-path row in *What was
+  replaced or removed*.
 * The mouse is pinned and hidden at startup: `SetCursorPos(0, 0); ShowCursor(FALSE);`
-  (`Game.cpp:51-52`).
-* On resolution change the window is re-fitted to the display (`Game.cpp:720-735`).
+  (`Game.cpp:86-87`).
+* While the in-game menu is open the window is re-fitted to the full display
+  (`Game::PostDrawMenu`, `Game.cpp:805-833`).
 
-### 7. AER (Alternate Eye Rendering) — single-eye rendering
+### 7. Render modes — Mono, AER, and Stereo (SBS)
 
 Upstream renders the scene twice (left eye, then right eye) into two render targets and the OpenVR
-compositor picks them up. WinlatorXR does not need that, so the fork makes the *second* eye pass
-conditional on `bAltEyeRender` (`Hooks.cpp` `DrawFrame` hook). With AER off, only one pass runs —
-half the GPU cost. With AER on, the passes alternate and the `RenderEyeValue` blue channel flips so
-the compositor always knows which is which. This is what makes stereo 3D possible on a standalone
-headset at all.
+compositor picks them up. This fork has three mutually exclusive render modes, selected by a single
+`MirrorEye` config value, all of which report themselves over the wire as the XrAPI `MODE_3D` field:
 
-`Game::SetupConfigs` forces `mirrorSource = ERenderState::LEFT_EYE` (`Game.cpp:1238-1239`) and
-repurposes the parent's `MirrorEye` config value: `0` = off, anything else = AER on
-(`Game.cpp:1241-1246`).
+| `MirrorEye` | Mode | `MODE_3D` | Eye passes per frame | Presented image |
+| --- | --- | --- | --- | --- |
+| `0` (default) | Mono VR | `0` | 1 (left) | one full-screen eye |
+| `1` | AER (Alternate Eye Rendering) | `2` | 1, alternating | one full-screen eye, eye flips per frame |
+| `2` | Stereo (side-by-side) | `1` | 2 (left, then right) | left half + right half |
+
+`Game::SetupConfigs` forces `mirrorSource = ERenderState::LEFT_EYE` (`Game.cpp:1380`) and collapses
+the parent's `MirrorEye` value into two mutually exclusive booleans (`Game.cpp:1382-1389`):
+`bEnableAltEyeRendering = (MirrorEye == 1)` and `bEnableSBSRendering = (MirrorEye == 2)`. Any value
+above `2` falls through to Mono. The property itself is registered at `Game.cpp:1282`, and the
+collapsed form was narrowed from the parent's `!= 0` to `== 1` so that `MirrorEye = 2` cannot
+simultaneously enable AER.
+
+**Mono** is the cheapest: one eye pass, no `RenderEyeValue` alternation. **AER** keeps the two-pass
+structure but makes the *second* pass conditional on `bAltEyeRender` (`Hooks::H_DrawFrame`,
+`Hooks.cpp:327-437`). With AER off only one pass runs; with AER on the passes alternate and the
+`RenderEyeValue` blue channel flips so the compositor always knows which is which. **Stereo** is the
+newest addition: it renders both eyes in one presented frame at half width each and issues two
+1:1 `StretchRect`s into the two halves of the existing backbuffer (branch at `Game.cpp:603`, blits at
+`Game.cpp:622-623`; the per-frame driver is the `bEnableSBSRendering` branch in `Hooks.cpp:367-388`).
+Stereo is **config-only and restart-gated** — the `A`-button cycle is Mono ⇄ AER only and cannot
+reach it, because the half-width eye surfaces are allocated once by `CreateSharedTarget` and are
+never resized.
+
+The stereo half-width surface size comes from `Game::GetEyeViewWidth/Height`
+(`Game.cpp:1202-1214`), which is the identity function (`vr->GetViewWidth/Height()`) unless
+`bEnableSBSRendering` is set, and which is consumed by `CreateSharedTarget`
+(`WinXrApi.cpp:1612-1614`) and the primary render target (`Game.cpp:384-385`). The backbuffer, the
+window rect, and the blit dest rects deliberately stay at **full** container size — the two halves
+live side by side inside the existing full-size surface.
+
+Zoom is now supported in Stereo, but **only at the cost of depth**: the scope is rendered once and
+the same monoscopic image is blitted into both SBS halves, rather than being rendered per eye. What
+that means in code:
+
+* `Game::PreDrawScope` no longer returns early under `bEnableSBSRendering`. It sizes all three scope
+  render-target slots, `windowMain`, and both frustum window viewports to `GetEyeViewWidth()` /
+  `GetEyeViewHeight()` instead of the full 800x600, so the zoom is not horizontally squashed.
+* `WinXrApi::CreateSharedTarget` creates `scopeTexture` / `scopeSurfaces[0]` at eye dimensions under
+  SBS, mirroring how the eye surfaces are allocated.
+* `Game::PostDrawScope` derives the mask `size` and radius from the same eye dimensions. A full-size
+  circle cut against a half-width surface overflows it and the composite is wrong.
+* `Game::PostDrawFrame` blits `scopeSurfaces[0]` into both halves after the eye blits, gated on
+  `bScopeRenderedThisFrame`. The gate is required, not defensive: `scopeSurfaces[0]` is cleared to
+  opaque black every frame, so an ungated blit would black out the screen whenever you are not zoomed.
+* Those two blits cover the 10x10 frame-sync red pixel in each eye's top-left corner, so the corners
+  are re-copied from the eye surfaces afterwards with `D3DTEXF_NONE`. The filter has to stay `NONE`:
+  interpolating the encoded frame-ID bytes would turn the corner sample into noise and stall the
+  runtime.
+
+Accepted trade-off: identical zoom in both eyes, so the scope has no binocular depth. That is a real
+convergence error and it is the thing to judge first if the scope feels off in the headset. The
+per-eye alternative is a second scope pass plus per-eye mask, which is roughly double the scope fill
+cost and is what this avoids.
+
+There is also a temporary diagnostic in `PostDrawScope` that logs the bound render target against
+`scopeSurfaces[0]` on the first zoom under SBS. `PreDrawScope` only updates bookkeeping and never
+calls `SetRenderTarget` for the scope surface, so the composite surface is not established by reading
+the code alone. Check that log line before trusting the scope composite, then remove it.
+
+Mono, AER and Non-VR are untouched by all of this. **Stereo is implemented and builds clean, but has
+never been run on a headset** — see *Known gaps*. Design rationale, invariants and the full
+verification checklist: `Docs/STEREO_RENDER_ATTEMPTS.md`.
 
 ### 8. Alternate Roomscale ("non-stationary boundary") locomotion
 
 Ported back from the parent's newer `bAltRoomscaleMode` code, and gated by the `altroomscale.txt`
 marker file. Movement is derived from HMD translation rather than thumbstick, using the same
 threshold maths as WinlatorXR's own `host_vr.c` (credited inline to Luboš at
-`WinXrApi.cpp:1221-1222`): compare player world position deltas, decide the player's facing from the
+`WinXrApi.cpp:1232-1233`): compare player world position deltas, decide the player's facing from the
 roll-inverted HMD quaternion, and shift the virtual locomotion anchor so the in-game body "catches up"
 to where the player physically walked. Tunable via `NonstationaryWalkScale`.
 
@@ -235,9 +303,9 @@ to where the player physically walked. Tunable via `NonstationaryWalkScale`.
 * `OCULUS` → `META`
 * `EUREKA` / `PANTHER` (Pico 4) → treated as `QUEST 3`
 * any `META` → `QUEST 2` (`SEACLIFF` = Quest Pro untested, `HOLLYWOOD` = Quest 2 "hands upside down",
-  `MONTEREY` = Quest 1 unsupported — annotated at `WinXrApi.cpp:338-341`)
+  `MONTEREY` = Quest 1 unsupported — annotated at `WinXrApi.cpp:338-342`)
 * `PICO`, `QUEST 2`, `PLAY FOR DREAM`, or `handsfix.txt` present → `UpsideDownHandsFix = true`,
-  which applies a 180° roll to the hand bone matrices (`WinXrApi.cpp:684-690`, `WinXrApi.cpp:810`)
+  which applies a 180° roll to the hand bone matrices (`WinXrApi.cpp:695-701`, `WinXrApi.cpp:821`)
 
 ### 10. Haptics/robustness patches in shared code
 
@@ -245,11 +313,12 @@ to where the player physically walked. Tunable via `NonstationaryWalkScale`.
   `fallback` retry of `PostDrawHUD()` alone. The comment is candid: "Brute force avoiding crashing
   from the scopes / zoom sniper rifles … and you know you're running in a sandboxed Windows container
   that gets RAM wiped every time the game starts anyway". This replaces upstream's
-  `ShouldUseOriginalScope()` / cutscene-skip logic.
-* The mirror-draw branch in the `DrawFrame` hook is commented out entirely ("Removed for now -
-  WinlatorXR").
+  `ShouldUseOriginalScope()` / cutscene-skip logic (`Hooks.cpp:446-465`).
+* The mirror-*device* branch in the `DrawFrame` hook is commented out entirely ("Removed for now -
+  WinlatorXR"). The blit that actually presents the frame is in `Game::PostDrawFrame`, not here, and
+  is live.
 * Second-zoom scope render target is created at full size rather than half
-  ("WinlatorXR get rid of second zoom", `Game.cpp:170-172`).
+  ("WinlatorXR get rid of second zoom", `Game.cpp:205-207`).
 
 ### 11. Input mapping summary (from `WinXrApi::UpdateInputs`, default right-handed)
 
@@ -269,32 +338,37 @@ to where the player physically walked. Tunable via `NonstationaryWalkScale`.
 | B | Reload (or Action when Use+Reload is combined) |
 
 Optional modes, each toggled from the ConfTool: **combined Use+Reload**, **always two-handed**,
-**AER**, **Non-VR (seated, flat)**. `A`/`B` also double as on-the-fly AER and always-two-handed
-toggles while a menu is open (`WinXrApi.cpp:1476-1500`). `thumbflip.txt` swaps the two thumbsticks
-entirely. The latest commit (`bf9992c`) reworked the left-handed preset.
+**Non-VR (seated, flat)**, and **AER**. `A`/`B` also double as on-the-fly AER and always-two-handed
+toggles while a menu is open (`WinXrApi.cpp:1487-1511`) — note that the `A` press still flips
+`bEnableAltEyeRendering` at runtime, so every `bEnableSBSRendering` test is ordered ahead of the AER
+test and Stereo stays unreachable from the button.
+`thumbflip.txt` swaps the two thumbsticks entirely. The most recent commit (`32cb4a1`) is unrelated to
+input; the left-handed preset was last reworked in `bf9992c` "Left handed mode improved".
 
 ## Configuration surface
 
 Two files plus a set of marker files, all under the `VR/` folder next to `halo.exe`.
 
 **`VR/config.txt`** — the parent's config system, extended. New WinlatorXR-specific keys registered in
-`Game::SetupConfigs` (`Game.cpp:1195-1214`): `MeleeSwingVelocitySensitivity`, `NonstationaryBoundary`,
+`Game::SetupConfigs` (`Game.cpp:1336-1354`): `MeleeSwingVelocitySensitivity`, `NonstationaryBoundary`,
 `NonstationaryWalkScale`, `EnableButtonMelee`, `EnableHaptics`, `DisableThumbstickMovement`,
-`DisableThumbstickRotation`, and the ten per-weapon haptic strengths. A reference copy of the
-parent's file ships at `ThirdParty/config.txt`.
+`DisableThumbstickRotation`, and the ten per-weapon haptic strengths. The parent's `MirrorEye` key is
+also repurposed as the render-mode selector (`0` mono, `1` AER, `2` Stereo SBS; registered at
+`Game.cpp:1282`). A reference copy of the parent's file ships at `ThirdParty/config.txt`.
 
-**`VR/fov.txt`** — six bare numbers, one per line (`A B C D 104.5 104.5`), the FOV affine transform
-and the FOV echoed back to WinlatorXR. Only the ConfTool writes this.
+**`VR/fov.txt`** — six bare numbers, one per line (`A B C D 104.5 104.5`). `A`–`D` are the affine
+transform applied to the reported FOV_H/FOV_V, and `104.5`/`104.5` are the target FOV echoed back to
+WinlatorXR. Only the ConfTool writes this.
 
 **Marker files** — existence is the signal; contents are human-readable notes only:
 
 | File | Effect | Read at |
 | --- | --- | --- |
-| `nonvr.txt` | Seated Non-VR mode. Its single number is the head-rotation scale (default `2.0`). Forces AER off. | `WinXrApi.cpp:180-209` |
-| `altroomscale.txt` | Alternate roomscale movement method (overrides `NonstationaryBoundary`) | `WinXrApi.cpp:183, 211-214` |
-| `handsfix.txt` | Force the upside-down hand fix on regardless of detected HMD | `WinXrApi.cpp:345-349` |
-| `thumbflip.txt` | Swap left/right thumbsticks | `WinXrApi.cpp:352-356` |
-| `istr.txt` | **Kiosk mode.** First line is a savegames directory; on load every subfolder of it is deleted and `VR/New001` is copied in as the new `New001`. The only file *not* managed by the ConfTool — it must be created by hand. | `WinXrApi.cpp:78-118` |
+| `nonvr.txt` | Seated Non-VR mode. Its single number is the head-rotation scale (default `2.0`). Forces AER and Stereo both off. | `WinXrApi.cpp:180-210` |
+| `altroomscale.txt` | Alternate roomscale movement method (overrides `NonstationaryBoundary`) | `WinXrApi.cpp:183, 212-215` |
+| `handsfix.txt` | Force the upside-down hand fix on regardless of detected HMD | `WinXrApi.cpp:346-350` |
+| `thumbflip.txt` | Swap left/right thumbsticks | `WinXrApi.cpp:353-357` |
+| `istr.txt` | **Kiosk mode.** First line is a savegames directory; on load every subfolder of it is deleted and `VR/New001` is copied in as the new `New001`. The only file *not* managed by the ConfTool — it must be created by hand. | `WinXrApi.cpp:77-118` |
 
 ## Tooling (`Tools/`)
 
@@ -321,7 +395,7 @@ section auto-saves on toggle. It encodes the inter-option constraints the game e
 thumbstick movement force-enables boundless mode; alt-roomscale and boundless are mutually exclusive;
 Non-VR mode and AER are mutually exclusive), and hacks the combined Use+Reload option by flipping the
 sign of `HandRelativeMovement` to a negative value — the game reads `< 0` as "combine Use+Reload"
-(`Game.cpp:1248-1253`).
+(`Game.cpp:1391-1396`).
 
 ## Build and deploy
 
@@ -355,9 +429,13 @@ DSOAL for hardware-accelerated EAX audio, with `alsoft.ini` and `chimera.ini` pr
 * **Container RAM is wiped on every start.** Hence the kiosk save-reset (`istr.txt`) and the
   `__try`/`__except` guard around the HUD draw.
 * **Shared memory is a luxury; a socket is not.** Shared D3D textures / `D3DUSAGE_SHARED` handles
-  between the game and the runtime are not reliably available, so the entire eye-texture sharing path
-  from the parent is disabled.
-* **Performance is razor thin.** Doubling eye renders was unaffordable, hence AER.
+  between the game and the runtime are not reliably available, so the parent's *mirror-device* path —
+  a second D3D device that renders to and presents from its own surface — is disabled. The eye
+  surfaces the game *does* still own are ordinary `D3DPOOL_DEFAULT` targets that the game blits to
+  its own backbuffer; the runtime reads the presented frame via the red pixel.
+* **Performance is razor thin.** Doubling eye renders was unaffordable, hence AER, and then Stereo —
+  which buys stereo depth back by halving per-eye width rather than by halving the eye count, so
+  fill rate is unchanged and only geometry cost doubles.
 * **No SteamVR input system.** All rebinding was replaced with hardcoded button maps plus a small
   set of binary modes; per-user rebinding is delegated to the ConfTool's checkboxes.
 
@@ -379,8 +457,19 @@ Releases are published separately at <https://github.com/bigelod/HWXR-Release>, 
 From the README and `TODO.txt`:
 
 * HUD UI glitches briefly when a cutscene ends or when exiting a vehicle (the sole listed known bug)
-* **Stretch goals:** restore a mirror window and use SBS via a `/sbs` marker for true 3D depth;
-  per-hand flipping of movement/turn sticks (`thumbflip.txt` currently flips both sticks together)
+* **Stereo (SBS) — implemented, builds clean, but never run on a headset.** `MirrorEye = 2` renders
+  both eyes per frame into the two halves of the existing backbuffer and reports `MODE_3D = 1`. The
+  unverified items are the ones that can only be checked on a device: that the two halves have
+  *visibly different viewpoints* (a correct split with two identical halves means
+  `UpdateCameraFrustum` was called with the same `eye` twice — it looks right and has no depth), that
+  the projection is not horizontally squashed (suspect `frustum->fov` before the blit), and that the
+  red pixel stays at screen `(0,0)` without a compositor stall. Zoom now works in this mode but is
+  **monoscopic by construction** — one scope render blitted into both halves — so the depth judgement
+  above needs re-checking while zoomed, and the `[ScopeSBS]` diagnostic line in `PostDrawScope` should
+  be read before trusting the composite. Full plan, invariants and verification checklist:
+  `Docs/STEREO_RENDER_ATTEMPTS.md`.
+* **Stretch goals:** per-hand flipping of movement/turn sticks (`thumbflip.txt` currently flips both
+  sticks together)
 * Debugging the pause-panel UI toggle flicker, title-screen UI drift, cutscene camera offset
   "spazzing", audio stutter under container load, and general performance tuning
 * `udpFallbackPort` (7873) is declared but disabled, pending a future XrAPI `0.4` that supports
@@ -426,6 +515,7 @@ Tools/ConfTool/      HWXR_ConfEdit — config + marker file editor
 ThirdParty/          MinHook (submodule), OpenVR (unused), stb, alsoft.ini, chimera.ini, config.txt
 Extras/              Fonts, Images, vestigial OpenVR binding files
 Docs/                This file
+Docs/STEREO_RENDER_ATTEMPTS.md  Stereo (SBS) design rationale, invariants, open decisions, checklist
 Docs/Completed/      Archived multiplayer port (MULTIPLAYER_UPDATE_PLAN + CURRENT_MP_PROGRESS)
 initinstall.bat      Sets HALOCEVR_DIR/HALOCEVR_EXE for debugger auto-launch
 makerelease.bat      Packs HaloCEVR.zip for distribution

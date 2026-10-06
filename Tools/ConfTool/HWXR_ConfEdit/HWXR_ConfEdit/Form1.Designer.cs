@@ -85,6 +85,8 @@
             this.label23 = new System.Windows.Forms.Label();
             this.chkLeftHanded = new System.Windows.Forms.CheckBox();
             this.label24 = new System.Windows.Forms.Label();
+            this.chkSBS3D = new System.Windows.Forms.CheckBox();
+            this.label25 = new System.Windows.Forms.Label();
             ((System.ComponentModel.ISupportInitialize)(this.tbNonStationaryScale)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.tbSwingSens)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.varA)).BeginInit();
@@ -220,7 +222,7 @@
             this.chkBtnMelee.Checked = true;
             this.chkBtnMelee.CheckState = System.Windows.Forms.CheckState.Checked;
             this.chkBtnMelee.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.chkBtnMelee.Location = new System.Drawing.Point(654, 260);
+            this.chkBtnMelee.Location = new System.Drawing.Point(654, 238);
             this.chkBtnMelee.Name = "chkBtnMelee";
             this.chkBtnMelee.Size = new System.Drawing.Size(60, 17);
             this.chkBtnMelee.TabIndex = 12;
@@ -232,7 +234,7 @@
             // 
             this.label5.AutoSize = true;
             this.label5.Font = new System.Drawing.Font("Microsoft Sans Serif", 10F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.label5.Location = new System.Drawing.Point(485, 258);
+            this.label5.Location = new System.Drawing.Point(485, 236);
             this.label5.Name = "label5";
             this.label5.Size = new System.Drawing.Size(163, 17);
             this.label5.TabIndex = 11;
@@ -244,7 +246,7 @@
             this.chkEnableHaptics.Checked = true;
             this.chkEnableHaptics.CheckState = System.Windows.Forms.CheckState.Checked;
             this.chkEnableHaptics.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.chkEnableHaptics.Location = new System.Drawing.Point(654, 237);
+            this.chkEnableHaptics.Location = new System.Drawing.Point(654, 215);
             this.chkEnableHaptics.Name = "chkEnableHaptics";
             this.chkEnableHaptics.Size = new System.Drawing.Size(60, 17);
             this.chkEnableHaptics.TabIndex = 14;
@@ -256,7 +258,7 @@
             // 
             this.label6.AutoSize = true;
             this.label6.Font = new System.Drawing.Font("Microsoft Sans Serif", 10F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.label6.Location = new System.Drawing.Point(526, 235);
+            this.label6.Location = new System.Drawing.Point(526, 213);
             this.label6.Name = "label6";
             this.label6.Size = new System.Drawing.Size(122, 17);
             this.label6.TabIndex = 13;
@@ -525,7 +527,7 @@
             // 
             this.chkAER.AutoSize = true;
             this.chkAER.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.chkAER.Location = new System.Drawing.Point(654, 307);
+            this.chkAER.Location = new System.Drawing.Point(654, 285);
             this.chkAER.Name = "chkAER";
             this.chkAER.Size = new System.Drawing.Size(64, 17);
             this.chkAER.TabIndex = 40;
@@ -537,7 +539,7 @@
             // 
             this.label16.AutoSize = true;
             this.label16.Font = new System.Drawing.Font("Microsoft Sans Serif", 10F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.label16.Location = new System.Drawing.Point(432, 307);
+            this.label16.Location = new System.Drawing.Point(432, 285);
             this.label16.Name = "label16";
             this.label16.Size = new System.Drawing.Size(216, 17);
             this.label16.TabIndex = 39;
@@ -721,7 +723,7 @@
             // 
             this.chkLeftHanded.AutoSize = true;
             this.chkLeftHanded.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.chkLeftHanded.Location = new System.Drawing.Point(654, 284);
+            this.chkLeftHanded.Location = new System.Drawing.Point(654, 262);
             this.chkLeftHanded.Name = "chkLeftHanded";
             this.chkLeftHanded.Size = new System.Drawing.Size(64, 17);
             this.chkLeftHanded.TabIndex = 57;
@@ -733,17 +735,41 @@
             // 
             this.label24.AutoSize = true;
             this.label24.Font = new System.Drawing.Font("Microsoft Sans Serif", 10F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.label24.Location = new System.Drawing.Point(502, 283);
+            this.label24.Location = new System.Drawing.Point(502, 261);
             this.label24.Name = "label24";
             this.label24.Size = new System.Drawing.Size(146, 17);
             this.label24.TabIndex = 56;
             this.label24.Text = "Left Handed Mode:";
+            // 
+            // chkSBS3D
+            // 
+            this.chkSBS3D.AutoSize = true;
+            this.chkSBS3D.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.chkSBS3D.Location = new System.Drawing.Point(654, 308);
+            this.chkSBS3D.Name = "chkSBS3D";
+            this.chkSBS3D.Size = new System.Drawing.Size(64, 17);
+            this.chkSBS3D.TabIndex = 59;
+            this.chkSBS3D.Text = "FALSE";
+            this.chkSBS3D.UseVisualStyleBackColor = true;
+            this.chkSBS3D.CheckedChanged += new System.EventHandler(this.chkSBS3D_CheckedChanged);
+            // 
+            // label25
+            // 
+            this.label25.AutoSize = true;
+            this.label25.Font = new System.Drawing.Font("Microsoft Sans Serif", 10F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.label25.Location = new System.Drawing.Point(527, 307);
+            this.label25.Name = "label25";
+            this.label25.Size = new System.Drawing.Size(121, 17);
+            this.label25.TabIndex = 58;
+            this.label25.Text = "SBS Stereo 3D:";
             // 
             // Form1
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(784, 561);
+            this.Controls.Add(this.chkSBS3D);
+            this.Controls.Add(this.label25);
             this.Controls.Add(this.chkLeftHanded);
             this.Controls.Add(this.label24);
             this.Controls.Add(this.chkSwapThumbs);
@@ -873,6 +899,8 @@
         private System.Windows.Forms.Label label23;
         private System.Windows.Forms.CheckBox chkLeftHanded;
         private System.Windows.Forms.Label label24;
+        private System.Windows.Forms.CheckBox chkSBS3D;
+        private System.Windows.Forms.Label label25;
     }
 }
 

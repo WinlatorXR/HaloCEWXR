@@ -185,6 +185,7 @@ void WinXrApi::Init()
 	if (std::filesystem::exists(nonVRFile) && std::filesystem::is_regular_file(nonVRFile)) {
 		NonVRMode = true;
 		Game::instance.bEnableAltEyeRendering = false; //AER mode disabled now
+		Game::instance.bEnableSBSRendering = false; //SBS mode disabled now
 
 		try {
 			std::ifstream nonVRScaleFile(nonVRFile);
@@ -365,15 +366,20 @@ void WinXrApi::Init()
 		}
 	}
 	else {
-		std::string aerMode = "0";
+		//MODE_3D: 0 = mono VR, 1 = SBS, 2 = AER. SBS is tested first so it stays authoritative
+		//even though the AER toggle can still be flipped on at runtime
+		std::string mode3D = "0";
 
-		if (Game::instance.bEnableAltEyeRendering) {
-			aerMode = "2";
+		if (Game::instance.bEnableSBSRendering) {
+			mode3D = "1";
+		}
+		else if (Game::instance.bEnableAltEyeRendering) {
+			mode3D = "2";
 		}
 
 		if (udpReader) {
 			//Now we send the VR mode enable and target FOV of WinlatorXR at startup
-			udpReader->SendData("0 0 1 " + aerMode + " " + std::to_string(fovVarE) + " " + std::to_string(fovVarF));
+			udpReader->SendData("0 0 1 " + mode3D + " " + std::to_string(fovVarE) + " " + std::to_string(fovVarF));
 		}
 	}
 }
@@ -498,19 +504,24 @@ void WinXrApi::SendHapticVibration(float lControllerStrength, float rControllerS
 		}
 	}
 	else {
-		std::string aerMode = "0";
+		//MODE_3D: 0 = mono VR, 1 = SBS, 2 = AER. SBS is tested first so it stays authoritative
+		//even though the AER toggle can still be flipped on at runtime
+		std::string mode3D = "0";
 
-		if (Game::instance.bEnableAltEyeRendering) {
-			aerMode = "2";
+		if (Game::instance.bEnableSBSRendering) {
+			mode3D = "1";
+		}
+		else if (Game::instance.bEnableAltEyeRendering) {
+			mode3D = "2";
 		}
 
 		if (udpReader) {
 			//As of version 0.2 now we send a bit of extra UDP data always (LVibration, RVibration, VR mode, SBS, target FOV W, target FOV H), WinlatorXR does the rest
 			if (sendHaptics) {
-				udpReader->SendData(std::to_string(lControllerStrength) + " " + std::to_string(rControllerStrength) + " 1 " + aerMode + " " + std::to_string(fovVarE) + " " + std::to_string(fovVarF));
+				udpReader->SendData(std::to_string(lControllerStrength) + " " + std::to_string(rControllerStrength) + " 1 " + mode3D + " " + std::to_string(fovVarE) + " " + std::to_string(fovVarF));
 			}
 			else {
-				udpReader->SendData("0 0 1 " + aerMode + " " + std::to_string(fovVarE) + " " + std::to_string(fovVarF));
+				udpReader->SendData("0 0 1 " + mode3D + " " + std::to_string(fovVarE) + " " + std::to_string(fovVarF));
 			}
 		}
 	}
@@ -1473,15 +1484,32 @@ void WinXrApi::PreDrawFrame(struct Renderer* renderer, float deltaTime)
 
 		Game::instance.inGameRenderer.DrawRenderTarget(uiTexture, pos, rot, size, false);
 
-		//AER toggle on/off only for true VR mode
+		bool toggleRenderMode = false;
+
+		//True VR mode can set mono/AER/SBS mode 3D
 		if (R_A) {
 			if (!R_A_Once && !NonVRMode) {
-				Game::instance.bEnableAltEyeRendering = !Game::instance.bEnableAltEyeRendering;
+				toggleRenderMode = true;
 			}
 			R_A_Once = true;
 		}
 		else {
 			R_A_Once = false;
+		}
+
+		if (toggleRenderMode) {
+			if (Game::instance.bEnableSBSRendering) {
+				Game::instance.bEnableSBSRendering = false;
+				Game::instance.bEnableAltEyeRendering = false;
+			}
+			else if (Game::instance.bEnableAltEyeRendering) {
+				Game::instance.bEnableSBSRendering = true;
+				Game::instance.bEnableAltEyeRendering = false;
+			}
+			else {
+				Game::instance.bEnableAltEyeRendering = true;
+				Game::instance.bEnableSBSRendering = false;
+			}
 		}
 
 		//Always two-handed on/off
@@ -1598,9 +1626,9 @@ void WinXrApi::CreateSharedTarget()
 	D3DSURFACE_DESC desc2;
 
 	Helpers::GetRenderTargets()[1].renderSurface->GetDesc(&desc2);
+	const UINT width = Game::instance.GetEyeViewWidth();
 
-	const UINT width = GetViewWidth();
-	const UINT height = GetViewHeight();
+	const UINT height = Game::instance.GetEyeViewHeight();
 
 	CreateTexAndSurface(0, width, height, desc.Usage, desc.Format);
 	CreateTexAndSurface(1, width, height, desc.Usage, desc.Format);
@@ -1633,7 +1661,13 @@ void WinXrApi::CreateSharedTarget()
 		Logger::log << "Couldn't create crosshair render target: " << res << std::endl;
 	}
 
-	res = Helpers::GetDirect3DDevice9()->CreateTexture(GetScopeWidth(), GetScopeHeight(), 1, desc.Usage, desc.Format, D3DPOOL_DEFAULT, &scopeTexture, NULL);
+	//Stereo SBS only: the scope surface is composited into each half of the SBS frame, so it has to
+	//match the half-width eye size or the zoom comes out horizontally squashed. Non-SBS is
+	//unchanged at the full GetScopeWidth/GetScopeHeight
+	const UINT scopeWidth = Game::instance.bEnableSBSRendering ? Game::instance.GetEyeViewWidth() : (UINT)GetScopeWidth();
+	const UINT scopeHeight = Game::instance.bEnableSBSRendering ? Game::instance.GetEyeViewHeight() : (UINT)GetScopeHeight();
+
+	res = Helpers::GetDirect3DDevice9()->CreateTexture(scopeWidth, scopeHeight, 1, desc.Usage, desc.Format, D3DPOOL_DEFAULT, &scopeTexture, NULL);
 
 	if (FAILED(res))
 	{

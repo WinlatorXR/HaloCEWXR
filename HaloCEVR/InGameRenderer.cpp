@@ -533,8 +533,26 @@ void InGameRenderer::DrawRenderTargets(IDirect3DDevice9* pDevice)
 			};
 			*/
 
+			//*
+			//Green pixel (solid/255) square TEST to show if SBS mode is on, below the red/sync pixel
+			bool enableSBS = Game::instance.bEnableSBSRendering;
+
+			if (enableSBS) {
+				VertexData2D testVerts[4] = {
+					{ 0.0f,   20.0f, 0.0f, 1.0f, D3DCOLOR_ARGB(255,0, 255, 0) }, // Top-left
+					{ 10.0f,  20.0f, 0.0f, 1.0f, D3DCOLOR_ARGB(255,0, 255, 0) }, // Top-right
+					{ 10.0f, 30.0f, 0.0f, 1.0f, D3DCOLOR_ARGB(255,0, 255, 0) }, // Bottom-right
+					{ 0.0f,  30.0f, 0.0f, 1.0f, D3DCOLOR_ARGB(255,0, 255, 0) }  // Bottom-left
+				};
+
+				pDevice->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, testVerts, sizeof(VertexData2D));
+			}
+			//*/
+
 			// Draw the rectangle using DrawPrimitiveUP
 			pDevice->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, oxrVerts, sizeof(VertexData2D));
+
+
 
 			stateBlock->Apply();
 			stateBlock->Release();

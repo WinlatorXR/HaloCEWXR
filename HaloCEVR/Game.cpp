@@ -352,12 +352,37 @@ void Game::PreDrawEye(Renderer* renderer, float deltaTime, int eye)
 	vr->UpdateCameraFrustum(&renderer->frustum, eye);
 	vr->UpdateCameraFrustum(&renderer->frustum2, eye);
 
+	//Stereo SBS only: UpdateCameraFrustum sets fov to the full container aspect, but each eye
+	//image is half as wide, so both the projection and the window viewport have to be halved
+	//to match. Both frustums need it - overriding only WindowViewport is the easy mistake here
+	if (bEnableSBSRendering)
+	{
+		short eyeWidth = static_cast<short>(GetEyeViewWidth());
+		short eyeHeight = static_cast<short>(GetEyeViewHeight());
+		float eyeAspect = static_cast<float>(eyeWidth) / static_cast<float>(eyeHeight);
+
+		renderer->frustum.fov = eyeAspect;
+		renderer->frustum2.fov = eyeAspect;
+
+		sRect& window = renderer->frustum.WindowViewport;
+		window.top = 0;
+		window.left = 0;
+		window.right = eyeWidth;
+		window.bottom = eyeHeight;
+
+		sRect& window2 = renderer->frustum2.WindowViewport;
+		window2.top = 0;
+		window2.left = 0;
+		window2.right = eyeWidth;
+		window2.bottom = eyeHeight;
+	}
+
 	RenderTarget* primaryRenderTarget = Helpers::GetRenderTargets();
 
 	primaryRenderTarget[0].renderSurface = vr->GetRenderSurface(eye);
 	primaryRenderTarget[0].renderTexture = vr->GetRenderTexture(eye);
-	primaryRenderTarget[0].width = vr->GetViewWidth();
-	primaryRenderTarget[0].height = vr->GetViewHeight();
+	primaryRenderTarget[0].width = GetEyeViewWidth();
+	primaryRenderTarget[0].height = GetEyeViewHeight();
 
 	inGameRenderer.ExtractMatrices(renderer);
 }
@@ -375,7 +400,12 @@ void Game::PostDrawEye(struct Renderer* renderer, float deltaTime, int eye)
 	// !!! WinlatorXR specific code change !!!
 	//inGameRenderer.OpenXRFrameID = Game::instance.OpenXRFrameID;
 
-	if (bEnableAltEyeRendering) {
+	//Stereo SBS is a single frame, not an alternating-eye sequence, so the eye marker stays 0
+	//even if the AER toggle happens to be flipped on
+	if (bEnableSBSRendering) {
+		RenderEyeValue = 0;
+	}
+	else if (bEnableAltEyeRendering) {
 		if (bAltEyeRender) {
 			//inGameRenderer.RenderEyeValue = 255;
 			//Game::instance.
@@ -399,6 +429,8 @@ void Game::PostDrawEye(struct Renderer* renderer, float deltaTime, int eye)
 bool Game::PreDrawScope(Renderer* renderer, float deltaTime)
 {
 	VR_PROFILE_SCOPE(Game_PreDrawScope);
+
+	bScopeRenderedThisFrame = false;
 
 	UnitDynamicObject* player = static_cast<UnitDynamicObject*>(Helpers::GetLocalPlayer());
 
@@ -430,41 +462,52 @@ bool Game::PreDrawScope(Renderer* renderer, float deltaTime)
 	renderer->frustum.upDirection = upDir;
 	renderer->frustum2.upDirection = upDir;
 
+	//Stereo SBS only: the scope is rendered once and composited into both halves of the SBS frame,
+	//so its render target and viewports are sized to the half-width eye rather than the full
+	//800x600. The scope itself stays monoscopic in both eyes, which costs perspective accuracy
+	//but saves the entire scope render pass
+	const bool bSbsScope = bEnableSBSRendering;
+
+	const int scopeW = bSbsScope ? (int)GetEyeViewWidth() : vr->GetScopeWidth();
+	const int scopeH = bSbsScope ? (int)GetEyeViewHeight() : vr->GetScopeHeight();
+
 	RenderTarget* primaryRenderTarget = Helpers::GetRenderTargets();
 
 	primaryRenderTarget[0].renderSurface = scopeSurfaces[0];
 	primaryRenderTarget[0].renderTexture = scopeTextures[0];
-	primaryRenderTarget[0].width = vr->GetScopeWidth();
-	primaryRenderTarget[0].height = vr->GetScopeHeight();
+	primaryRenderTarget[0].width = scopeW;
+	primaryRenderTarget[0].height = scopeH;
 	primaryRenderTarget[1].renderSurface = scopeSurfaces[1];
 	primaryRenderTarget[1].renderTexture = scopeTextures[1];
-	primaryRenderTarget[1].width = vr->GetScopeWidth();
-	primaryRenderTarget[1].height = vr->GetScopeHeight();
+	primaryRenderTarget[1].width = scopeW;
+	primaryRenderTarget[1].height = scopeH;
 	primaryRenderTarget[2].renderSurface = scopeSurfaces[2];
 	primaryRenderTarget[2].renderTexture = scopeTextures[2];
-	primaryRenderTarget[2].width = vr->GetScopeWidth();// / 2;
-	primaryRenderTarget[2].height = vr->GetScopeHeight();// / 2;
+	primaryRenderTarget[2].width = scopeW;
+	primaryRenderTarget[2].height = scopeH;
 
 
 	sRect* windowMain = Helpers::GetWindowRect();
 	windowMain->top = 0;
 	windowMain->left = 0;
-	windowMain->right = vr->GetScopeWidth();
-	windowMain->bottom = vr->GetScopeHeight();
+	windowMain->right = scopeW;
+	windowMain->bottom = scopeH;
 
 	{
 		sRect& window = renderer->frustum.WindowViewport;
 		window.top = 0;
 		window.left = 0;
-		window.right = vr->GetScopeWidth();
-		window.bottom = vr->GetScopeHeight();
+		window.right = scopeW;
+		window.bottom = scopeH;
 
 		sRect& window2 = renderer->frustum2.WindowViewport;
 		window2.top = 0;
 		window2.left = 0;
-		window2.right = vr->GetScopeWidth();
-		window2.bottom = vr->GetScopeHeight();
+		window2.right = scopeW;
+		window2.bottom = scopeH;
 	}
+
+	bScopeRenderedThisFrame = true;
 
 	return true;
 }
@@ -475,8 +518,15 @@ void Game::PostDrawScope(Renderer* renderer, float deltaTime)
 
 	RestoreRenderTargets();
 
+	//Stereo SBS only: the mask has to be cut to the half-width eye size, not the full 800x600,
+	//or the circle overflows the scope surface and the composite is wrong
+	const bool bSbsScope = bEnableSBSRendering;
+
+	const int scopeW = bSbsScope ? (int)GetEyeViewWidth() : vr->GetScopeWidth();
+	const int scopeH = bSbsScope ? (int)GetEyeViewHeight() : vr->GetScopeHeight();
+
 	Vector2 innerSize = Vector2(0.0f, 0.0f);
-	Vector2 size = Vector2(static_cast<float>(vr->GetScopeWidth()), static_cast<float>(vr->GetScopeHeight()));
+	Vector2 size = Vector2(static_cast<float>(scopeW), static_cast<float>(scopeH));
 	Vector2 centre = size / 2;
 	int sides = 32;
 	float radius = size.y * 0.25f;
@@ -484,7 +534,7 @@ void Game::PostDrawScope(Renderer* renderer, float deltaTime)
 
 	scopeRenderer.ExtractMatrices(renderer);
 
-	// Sniper scope is a rounded square, so we need to separate the quadrants and change the radius
+	//Sniper scope is a rounded square, so we need to separate the quadrants and change the radius
 	/*if (weaponHandler.IsSniperScope())
 	{
 		radius = size.y * 0.03125f;
@@ -497,6 +547,35 @@ void Game::PostDrawScope(Renderer* renderer, float deltaTime)
 
 	scopeRenderer.Render(Helpers::GetDirect3DDevice9());
 	scopeRenderer.PostRender();
+
+	//DIAGNOSTIC: which surface actually receives the scope composite. scopeSurfaces[0] is the
+	//fork's bookkeeping target, but PreDrawScope never binds it via SetRenderTarget, so this
+	//reports where the mask really lands. Read this line on the first zoom in Stereo
+	if (bEnableSBSRendering)
+	{
+		IDirect3DSurface9* boundSurface = nullptr;
+		Helpers::GetDirect3DDevice9()->GetRenderTarget(0, &boundSurface);
+
+		D3DSURFACE_DESC boundDesc = {};
+		if (boundSurface)
+		{
+			boundSurface->GetDesc(&boundDesc);
+		}
+
+		D3DSURFACE_DESC scopeDesc = {};
+		scopeSurfaces[0]->GetDesc(&scopeDesc);
+
+		Logger::log << "[ScopeSBS] target " << scopeW << "x" << scopeH
+			<< " | scopeSurface0=" << scopeDesc.Width << "x" << scopeDesc.Height
+			<< " | boundRT0=" << boundDesc.Width << "x" << boundDesc.Height
+			<< " | boundIsScopeSurface0=" << (boundSurface == scopeSurfaces[0] ? "YES" : "no")
+			<< std::endl;
+
+		if (boundSurface)
+		{
+			boundSurface->Release();
+		}
+	}
 
 }
 
@@ -556,56 +635,121 @@ void Game::PostDrawFrame(struct Renderer* renderer, float deltaTime)
 		int dWidth = Helpers::GetRenderTargets()[0].width;
 		int dHeight = Helpers::GetRenderTargets()[0].height;
 
-		//Remove the black borders for WinlatorXR
-		int trueWidth = sWidth; //640
-		int trueHeight = sHeight; //480
-
-		float destAspect = static_cast<float>(trueWidth) / static_cast<float>(trueHeight);
-
-		RECT destRect{};
-
-		if (sourceAspect > destAspect)
-		{
-			destRect.left = 0;
-			destRect.right = dWidth;
-
-			float scale = destAspect / sourceAspect;
-
-			int scaledSize = static_cast<int>(0.5f * (1.0f - scale) * dHeight);
-
-			destRect.top = scaledSize;
-			destRect.bottom = dHeight - scaledSize;
-		}
-		else
-		{
-			destRect.top = 0;
-			destRect.bottom = dHeight;
-
-			float scale = sourceAspect / destAspect;
-
-			int scaledSize = static_cast<int>(0.5f * (1.0f - scale) * dWidth);
-
-			destRect.left = scaledSize;
-			destRect.right = dWidth - scaledSize;
-		}
-
-
-		int eye = 0; //mirrorSource == ERenderState::LEFT_EYE ? 0 : 1;
-
-		if (bAltEyeRender) {
-			eye = 1;
-		}
-		else {
-			eye = 0;
-		}
-
 		IDirect3DSurface9* currentSurface = nullptr;
 		Helpers::GetDirect3DDevice9()->GetRenderTarget(0, &currentSurface);
 		Helpers::GetDirect3DDevice9()->SetRenderTarget(0, Helpers::GetRenderTargets()[0].renderSurface);
 		Helpers::GetDirect3DDevice9()->Clear(0, NULL, D3DCLEAR_TARGET, D3DCOLOR_ARGB(0, 0, 0, 0), 1.0f, 0);
 		Helpers::GetDirect3DDevice9()->SetRenderTarget(0, currentSurface);
 		currentSurface->Release();
-		Helpers::GetDirect3DDevice9()->StretchRect(vr->GetRenderSurface(eye), nullptr, Helpers::GetRenderTargets()[0].renderSurface, &destRect, D3DTEXF_LINEAR);
+
+		if (bEnableSBSRendering)
+		{
+			//Each eye surface is exactly half the backbuffer wide and the full height, so the
+			//two dest rects tile the backbuffer exactly. No aspect letterboxing is needed and
+			//none is wanted: the halves are the right size whatever container ratio was picked.
+			//Both blits carry the same frame ID, since the red pixel is written per eye pass
+			//from one OpenXRFrameID read in PreDrawFrame
+			RECT leftRect{};
+			leftRect.left = 0;
+			leftRect.top = 0;
+			leftRect.right = dWidth / 2;
+			leftRect.bottom = dHeight;
+
+			RECT rightRect{};
+			rightRect.left = dWidth / 2;
+			rightRect.top = 0;
+			rightRect.right = dWidth;
+			rightRect.bottom = dHeight;
+
+			Helpers::GetDirect3DDevice9()->StretchRect(vr->GetRenderSurface(0), nullptr, Helpers::GetRenderTargets()[0].renderSurface, &leftRect, D3DTEXF_LINEAR);
+			Helpers::GetDirect3DDevice9()->StretchRect(vr->GetRenderSurface(1), nullptr, Helpers::GetRenderTargets()[0].renderSurface, &rightRect, D3DTEXF_LINEAR);
+
+			//Stereo SBS only: composite the scope over both halves. The scope was rendered once
+			//into scopeSurfaces[0] at half-width, so this is two 1:1 blits of an already-rendered
+			//surface rather than a second scope pass - the monoscopic cost is the perspective
+			//error of showing the same zoom to both eyes, not any extra geometry or fill work.
+			//Gated on bScopeRenderedThisFrame because scopeSurfaces[0] is cleared to opaque black
+			//every frame, so blitting it while not zoomed would black out the screen
+			if (bScopeRenderedThisFrame)
+			{
+				Helpers::GetDirect3DDevice9()->StretchRect(scopeSurfaces[0], nullptr, Helpers::GetRenderTargets()[0].renderSurface, &leftRect, D3DTEXF_NONE);
+				Helpers::GetDirect3DDevice9()->StretchRect(scopeSurfaces[0], nullptr, Helpers::GetRenderTargets()[0].renderSurface, &rightRect, D3DTEXF_NONE);
+
+				//Stereo SBS only: the two scope blits just covered the 10x10 frame-sync red pixel
+				//that InGameRenderer draws at each eye's top-left, and the runtime reads the frame
+				//ID out of that corner. Re-copy both corners from the eye surfaces to put them
+				//back. D3DTEXF_NONE matters here - a filtered blit would interpolate the encoded
+				//frame ID bytes and the corner sample would come back as noise. Only done while
+				//zoomed, since that is the only case the scope blit destroys them
+				RECT redPixelSrc{};
+				redPixelSrc.left = 0;
+				redPixelSrc.top = 0;
+				redPixelSrc.right = 10;
+				redPixelSrc.bottom = 10;
+
+				RECT redPixelLeft{};
+				redPixelLeft.left = 0;
+				redPixelLeft.top = 0;
+				redPixelLeft.right = 10;
+				redPixelLeft.bottom = 10;
+
+				RECT redPixelRight{};
+				redPixelRight.left = dWidth / 2;
+				redPixelRight.top = 0;
+				redPixelRight.right = dWidth / 2 + 10;
+				redPixelRight.bottom = 10;
+
+				Helpers::GetDirect3DDevice9()->StretchRect(vr->GetRenderSurface(0), &redPixelSrc, Helpers::GetRenderTargets()[0].renderSurface, &redPixelLeft, D3DTEXF_NONE);
+				Helpers::GetDirect3DDevice9()->StretchRect(vr->GetRenderSurface(1), &redPixelSrc, Helpers::GetRenderTargets()[0].renderSurface, &redPixelRight, D3DTEXF_NONE);
+			}
+		}
+		else
+		{
+			//Remove the black borders for WinlatorXR
+			int trueWidth = sWidth; //640
+			int trueHeight = sHeight; //480
+
+			float destAspect = static_cast<float>(trueWidth) / static_cast<float>(trueHeight);
+
+			RECT destRect{};
+
+			if (sourceAspect > destAspect)
+			{
+				destRect.left = 0;
+				destRect.right = dWidth;
+
+				float scale = destAspect / sourceAspect;
+
+				int scaledSize = static_cast<int>(0.5f * (1.0f - scale) * dHeight);
+
+				destRect.top = scaledSize;
+				destRect.bottom = dHeight - scaledSize;
+			}
+			else
+			{
+				destRect.top = 0;
+				destRect.bottom = dHeight;
+
+				float scale = sourceAspect / destAspect;
+
+				int scaledSize = static_cast<int>(0.5f * (1.0f - scale) * dWidth);
+
+				destRect.left = scaledSize;
+				destRect.right = dWidth - scaledSize;
+			}
+
+
+			int eye = 0; //mirrorSource == ERenderState::LEFT_EYE ? 0 : 1;
+
+			if (bAltEyeRender) {
+				eye = 1;
+			}
+			else {
+				eye = 0;
+			}
+
+			Helpers::GetDirect3DDevice9()->StretchRect(vr->GetRenderSurface(eye), nullptr, Helpers::GetRenderTargets()[0].renderSurface, &destRect, D3DTEXF_LINEAR);
+		}
 	}
 
 	if (bEnableAltEyeRendering) {
@@ -1136,6 +1280,20 @@ float Game::WorldToMetres(float w) const
 	return w * 3.048f;
 }
 
+UINT Game::GetEyeViewWidth() const
+{
+	if (bEnableSBSRendering)
+	{
+		return vr->GetViewWidth() / 2;
+	}
+	return vr->GetViewWidth();
+}
+
+UINT Game::GetEyeViewHeight() const
+{
+	return vr->GetViewHeight();
+}
+
 bool Game::GetWorldWeaponAim(Vector3& outPosition, Vector3& outAim, Vector3& upDir) const
 {
 	return weaponHandler.GetWorldWeaponAim(outPosition, outAim, upDir);
@@ -1202,7 +1360,7 @@ void Game::SetupConfigs()
 	// Window settings
 	c_ShowConsole = config.RegisterBool("ShowConsole", "Create a console window at launch for debugging purposes", false);
 	c_DrawMirror = config.RegisterBool("DrawMirror", "Update the desktop window display to show the current game view, rather than leaving it on the splash screen", true);
-	c_MirrorEye = config.RegisterInt("MirrorEye", "Index of the eye to use for the mirror view  (0 = left, 1 = right)", 0);
+	c_MirrorEye = config.RegisterInt("MirrorEye", "VR render mode (0 = mono VR, 1 = AER, 2 = Stereo SBS)", 0);
 	// UI settings
 	c_CrosshairDistance = config.RegisterFloat("CrosshairDistance", "Distance in metres in front of the weapon to display the crosshair", 15.0f);
 	c_MenuOverlayDistance = config.RegisterFloat("MenuOverlayDistance", "Distance in metres in front of the HMD to display the menu", 15.0f);
@@ -1302,11 +1460,20 @@ void Game::SetupConfigs()
 	//WinlatorXR forced
 	mirrorSource = ERenderState::LEFT_EYE;
 
-	if (c_MirrorEye->Value() == 0) {
+	if (c_MirrorEye->Value() == 1) {
+		bEnableAltEyeRendering = true;
+	}
+	else {
+		bEnableAltEyeRendering = false;
+		bEnableSBSRendering = false;
+	}
+
+	if (c_MirrorEye->Value() == 2) {
+		bEnableSBSRendering = true;
 		bEnableAltEyeRendering = false;
 	}
 	else {
-		bEnableAltEyeRendering = true;
+		bEnableSBSRendering = false;
 	}
 
 	if (c_HandRelativeMovement->Value() < 0) {
