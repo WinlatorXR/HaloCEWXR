@@ -36,6 +36,24 @@ Thanks to MasoElCaveman for fixing multiplayer in their [Pull Request](https://g
 
 # Current way of running the game in WinlatorXR:
 
+## ARM containers (Proton 11 arm64ec)
+
+* Run HWXR_Setup.exe V1.6 or newer in the container: it installs the mod, OpenAL and the Visual C++ runtimes. WinlatorXR installs Wine Mono when the container first starts
+* Do not copy the Windows DLLs listed below into an ARM container: Wine's own ARM builds of ws2_32, ws2help and webservices must stay in place
+* In the Halo shortcut, set "DirectX 1–7 Emulation" to Dd7To9. With D7VK, Halo stops at start-up with "Cannot allocate required memory"
+* Custom screen size 1400x1400 (2800x1400 for SBS 3D). The Box64 preset does not apply to ARM containers
+* The d3d9.dll from V1.5 leaves Halo on its loading screen in these containers, with the intro sound repeating; this branch's build starts
+
+## WinlatorXR direct frames
+
+When the container's wxr_mod.dll has D3D9 support, the mod hands each eye's picture straight to WinlatorXR instead of the headset taking the game window. Without it the mod uses the game window as before. See [WxrDirect.cpp](HaloCEVR/VR/WxrDirect.cpp) for how a D3D9 game uses wxr_mod.dll.
+
+* AER 3D is turned off while the headset shows direct frames (the A button toggle is ignored then): AER over direct frames stops the right eye updating
+* SBS 3D works over direct frames at 2800x1400
+* For testing a newer helper before Wine ships it, put it beside halo.exe as wxr_mod_dev.dll: Wine always loads its built-in wxr_mod.dll, even by full path
+
+## x86 containers
+
 * Build the d3d9 DLL
 * Copy these DLLs from PC to System32 and SysWow64 directory for their 32/64 bit versions:
 *  -> vcruntime140.dll
