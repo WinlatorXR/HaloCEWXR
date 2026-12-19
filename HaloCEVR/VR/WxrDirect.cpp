@@ -19,6 +19,7 @@ namespace
 	typedef void(__cdecl* PFN_Shutdown)(void);
 	typedef void(__cdecl* PFN_EyeFromHmd)(const float*, const float*, float, float, float, int, wxr_mod_eye*);
 	typedef const char*(__cdecl* PFN_Status)(void);
+	typedef float(__cdecl* PFN_FovShare)(void);
 
 	PFN_Init9 pInit9;
 	PFN_SubmitEye9 pSubmitEye9;
@@ -26,6 +27,8 @@ namespace
 	PFN_Shutdown pShutdown;
 	PFN_EyeFromHmd pEyeFromHmd;
 	PFN_Status pStatus; //optional: older helpers have none
+	PFN_FovShare pFovShare; //optional: temporal foveation, newer helpers only
+	bool bLoggedShare = false;
 
 	bool bTriedLoad = false;
 	bool bTriedInit = false;
@@ -91,6 +94,7 @@ namespace
 		pShutdown = (PFN_Shutdown)GetProcAddress(module, "WxrModShutdown");
 		pEyeFromHmd = (PFN_EyeFromHmd)GetProcAddress(module, "WxrModEyeFromHmd");
 		pStatus = (PFN_Status)GetProcAddress(module, "WxrModStatus");
+		pFovShare = (PFN_FovShare)GetProcAddress(module, "WxrModFovShare");
 		if (!pInit9 || !pSubmitEye9 || !pPresent || !pShutdown || !pEyeFromHmd)
 		{
 			Logger::log << "[WxrDirect] this wxr_mod.dll has no D3D9 support: using the game window" << std::endl;
@@ -174,6 +178,21 @@ bool WxrDirect::Present()
 bool WxrDirect::IsShowing()
 {
 	return bReady && lastShown == 1;
+}
+
+float WxrDirect::FovShare()
+{
+	if (!bReady || !pFovShare)
+	{
+		return 1.0f;
+	}
+	const float share = pFovShare();
+	if (share < 1.0f && !bLoggedShare)
+	{
+		bLoggedShare = true;
+		Logger::log << "[WxrDirect] temporal foveation: narrow frames at " << share << " of the full view" << std::endl;
+	}
+	return share;
 }
 
 void WxrDirect::Shutdown()

@@ -139,6 +139,8 @@ public:
 	int OpenXRFrameID = 0;
 	int OpenXRFrameWait = 0;
 	int RenderEyeValue = 0;
+	//Temporal foveation under direct frames: the share of the full view this frame is drawn with
+	float FovShare = 1.0f;
 
 #if USE_PROFILER
 	Profiler profiler;

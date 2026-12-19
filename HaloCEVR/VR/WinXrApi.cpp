@@ -741,7 +741,8 @@ void WinXrApi::UpdateCameraFrustum(CameraFrustum* frustum, int eye)
 
 	frustum->position += rightVec * DIST * (float)(2 * eye - 1);
 
-	frustum->fov = FOVTotal; // 60 degrees normally
+	//Temporal foveation narrows some frames to the middle of the view, at the same size
+	frustum->fov = 2.0f * atanf(Game::instance.FovShare * tanf(FOVTotal / 2.0f)); // 60 degrees normally
 
 	frustum->facingDirection = Vector3(1.0f, 0.0f, 0.0f);
 	frustum->upDirection = Vector3(0.0f, 0.0f, -1.0f);
@@ -1761,6 +1762,6 @@ bool WinXrApi::GetRenderedHeadPose(float orientation[4], float position[3], floa
 	ipd = IPDVal;
 	//What UpdateCameraFrustum gives the game camera: a vertical angle, the horizontal one following
 	//from the viewport. Not fovVarE/F, which only size the window picture
-	verticalFov = FOVTotal;
+	verticalFov = 2.0f * atanf(Game::instance.FovShare * tanf(FOVTotal / 2.0f));
 	return true;
 }

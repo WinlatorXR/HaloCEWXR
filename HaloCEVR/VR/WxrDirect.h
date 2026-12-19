@@ -34,6 +34,10 @@ namespace WxrDirect
 	// Whether the headset showed the last frame sent
 	bool IsShowing();
 
+	// Temporal foveation: the share of the full view's tangents to draw the next frame with,
+	// 1 for the full view. Ask once a frame, before drawing it
+	float FovShare();
+
 	// Before the device is Reset or released
 	void Shutdown();
 }

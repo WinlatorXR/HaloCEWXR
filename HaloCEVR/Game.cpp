@@ -221,6 +221,8 @@ void Game::PreDrawFrame(struct Renderer* renderer, float deltaTime)
 {
 	VR_PROFILE_SCOPE(Game_PreDrawFrame);
 
+	FovShare = WxrDirect::FovShare();
+
 	lastDeltaTime = deltaTime;
 
 	renderState = ERenderState::UNKNOWN;
