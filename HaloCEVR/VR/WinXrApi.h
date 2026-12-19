@@ -95,7 +95,7 @@ public:
 	float NonVRScaleViewAng = 2.0f;
 	bool IsImmersiveMode = true;
 	bool flipThumbsticks = false;
-	bool GetRenderedHeadPose(float orientation[4], float position[3], float& ipd, float& fovX, float& fovY);
+	bool GetRenderedHeadPose(float orientation[4], float position[3], float& ipd, float& verticalFov);
 	// End Interface IVR
 	~WinXrApi();
 

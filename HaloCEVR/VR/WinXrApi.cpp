@@ -1748,7 +1748,7 @@ WinXrApi::~WinXrApi()
 	}
 }
 
-bool WinXrApi::GetRenderedHeadPose(float orientation[4], float position[3], float& ipd, float& fovX, float& fovY)
+bool WinXrApi::GetRenderedHeadPose(float orientation[4], float position[3], float& ipd, float& verticalFov)
 {
 	//Non-VR mode shows the window as a flat screen, which direct frames would replace
 	if (NonVRMode || !hasRawHMD) {
@@ -1757,9 +1757,8 @@ bool WinXrApi::GetRenderedHeadPose(float orientation[4], float position[3], floa
 	for (int i = 0; i < 4; i++) orientation[i] = rawHMDQuat[i];
 	for (int i = 0; i < 3; i++) position[i] = rawHMDPos[i];
 	ipd = IPDVal;
-	//The same FOV the game window is shown at (the target FOV sent back over UDP), so the
-	//picture is the same size either way
-	fovX = fovVarE;
-	fovY = fovVarF;
+	//What UpdateCameraFrustum gives the game camera: a vertical angle, the horizontal one following
+	//from the viewport. Not fovVarE/F, which only size the window picture
+	verticalFov = FOVTotal;
 	return true;
 }

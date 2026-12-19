@@ -756,12 +756,21 @@ void Game::PostDrawFrame(struct Renderer* renderer, float deltaTime)
 		//scope and SBS layout exactly as they are shown without direct frames. Nothing happens
 		//here when WinlatorXR can't take direct frames, and the window is shown as before
 		WxrDirect::Pose pose;
-		if (vr->GetRenderedHeadPose(pose.orientation, pose.position, pose.ipd, pose.fovX, pose.fovY))
+		float verticalFov = 0.0f;
+		if (vr->GetRenderedHeadPose(pose.orientation, pose.position, pose.ipd, verticalFov))
 		{
 			IDirect3DDevice9* device = Helpers::GetDirect3DDevice9();
 			IDirect3DSurface9* window = Helpers::GetRenderTargets()[0].renderSurface;
 			const int width = Helpers::GetRenderTargets()[0].width;
 			const int height = Helpers::GetRenderTargets()[0].height;
+
+			//The headset has to be told the FOV each image was really rendered with, or it is shown
+			//stretched. The camera gets a vertical angle and the horizontal one follows from the
+			//shape of the eye image (half the window in SBS)
+			const float eyeWidth = static_cast<float>(bEnableSBSRendering ? width / 2 : width);
+			const float toDegrees = 180.0f / 3.14159265f;
+			pose.fovY = verticalFov * toDegrees;
+			pose.fovX = 2.0f * atanf(tanf(verticalFov / 2.0f) * eyeWidth / static_cast<float>(height)) * toDegrees;
 
 			if (bEnableSBSRendering)
 			{
