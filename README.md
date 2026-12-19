@@ -42,7 +42,8 @@ Thanks to MasoElCaveman for fixing multiplayer in their [Pull Request](https://g
 * Do not copy the Windows DLLs listed below into an ARM container: Wine's own ARM builds of ws2_32, ws2help and webservices must stay in place
 * In the Halo shortcut, set "DirectX 1–7 Emulation" to Dd7To9. With D7VK, Halo stops at start-up with "Cannot allocate required memory"
 * Custom screen size 1400x1400 (2800x1400 for SBS 3D). The Box64 preset does not apply to ARM containers
-* Use exactly 1400x1400: at 1800x1800 Halo stays on its loading screen with the music repeating
+* Tick "VR game (XrAPI title)" in the Halo shortcut: without it the headset can stay black while the game plays
+* The mod resends its mode packet until WinlatorXR sends tracking. The V1.5 build sent it once, and when WinlatorXR was not listening yet Halo stayed on its loading screen with the music repeating
 
 ## WinlatorXR direct frames
 
