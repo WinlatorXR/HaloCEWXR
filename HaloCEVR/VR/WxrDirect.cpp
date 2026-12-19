@@ -1,0 +1,111 @@
+#include "WxrDirect.h"
+#include "../Logger.h"
+#include <windows.h>
+#include <stdint.h>
+
+namespace
+{
+	// wxr_mod.dll's exports, loaded at run time so the mod still starts without it
+	struct wxr_mod_eye
+	{
+		float orientation[4];
+		float position[3];
+		float fov[4];
+	};
+
+	typedef int(__cdecl* PFN_Init9)(IDirect3DDevice9*);
+	typedef int(__cdecl* PFN_SubmitEye9)(int, IDirect3DSurface9*, const int32_t*, const wxr_mod_eye*);
+	typedef int(__cdecl* PFN_Present)(void);
+	typedef void(__cdecl* PFN_Shutdown)(void);
+	typedef void(__cdecl* PFN_EyeFromHmd)(const float*, const float*, float, float, float, int, wxr_mod_eye*);
+
+	PFN_Init9 pInit9;
+	PFN_SubmitEye9 pSubmitEye9;
+	PFN_Present pPresent;
+	PFN_Shutdown pShutdown;
+	PFN_EyeFromHmd pEyeFromHmd;
+
+	bool bTriedLoad = false;
+	bool bTriedInit = false;
+	bool bReady = false;
+	bool bSubmitted = false;
+	int lastShown = -1;
+
+	bool Load()
+	{
+		if (bTriedLoad)
+		{
+			return pInit9 != nullptr;
+		}
+		bTriedLoad = true;
+
+		HMODULE module = LoadLibraryA("wxr_mod.dll");
+		if (!module)
+		{
+			Logger::log << "[WxrDirect] wxr_mod.dll not found: using the game window" << std::endl;
+			return false;
+		}
+		pInit9 = (PFN_Init9)GetProcAddress(module, "WxrModInit9");
+		pSubmitEye9 = (PFN_SubmitEye9)GetProcAddress(module, "WxrModSubmitEye9");
+		pPresent = (PFN_Present)GetProcAddress(module, "WxrModPresent");
+		pShutdown = (PFN_Shutdown)GetProcAddress(module, "WxrModShutdown");
+		pEyeFromHmd = (PFN_EyeFromHmd)GetProcAddress(module, "WxrModEyeFromHmd");
+		if (!pInit9 || !pSubmitEye9 || !pPresent || !pShutdown || !pEyeFromHmd)
+		{
+			Logger::log << "[WxrDirect] this wxr_mod.dll has no D3D9 support: using the game window" << std::endl;
+			pInit9 = nullptr;
+			return false;
+		}
+		return true;
+	}
+}
+
+void WxrDirect::SubmitEye(IDirect3DDevice9* device, int eye, IDirect3DSurface9* surface, const int* rect, const Pose& pose)
+{
+	if (!bTriedInit)
+	{
+		bTriedInit = true;
+		bReady = Load() && pInit9(device);
+		Logger::log << "[WxrDirect] direct frames " << (bReady ? "available" : "not available (tick box off, or no bridge in this Wine build)") << std::endl;
+	}
+	if (!bReady || !surface)
+	{
+		return;
+	}
+
+	wxr_mod_eye out;
+	pEyeFromHmd(pose.orientation, pose.position, pose.ipd, pose.fovX, pose.fovY, eye, &out);
+	pSubmitEye9(eye, surface, reinterpret_cast<const int32_t*>(rect), &out);
+	bSubmitted = true;
+}
+
+bool WxrDirect::Present()
+{
+	if (!bReady || !bSubmitted)
+	{
+		return false;
+	}
+	bSubmitted = false;
+
+	int shown = pPresent();
+	if (shown != lastShown)
+	{
+		Logger::log << "[WxrDirect] " << (shown ? "the headset is showing direct frames" : "the headset is showing the game window") << std::endl;
+		lastShown = shown;
+	}
+	return shown != 0;
+}
+
+void WxrDirect::Shutdown()
+{
+	if (bReady)
+	{
+		pShutdown();
+		Logger::log << "[WxrDirect] shut down" << std::endl;
+	}
+	// The next SubmitEye starts again with the device as it is then
+	bReady = false;
+	bTriedInit = false;
+	bSubmitted = false;
+	lastShown = -1;
+}

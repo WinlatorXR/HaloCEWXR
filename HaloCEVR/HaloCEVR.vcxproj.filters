@@ -132,6 +132,9 @@
     <ClCompile Include="VR\WinXrApiUDP.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="VR\WxrDirect.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Hooking\FunctionTypedefs.h">
@@ -264,6 +267,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="VR\WinXrApiUDP.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="VR\WxrDirect.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

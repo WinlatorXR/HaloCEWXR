@@ -664,6 +664,11 @@ void WinXrApi::UpdatePoses()
 
 		HMDPos = Vector3(floats[22], floats[23], floats[24]);
 
+		//Kept as sent for direct frames: the image has to go with the pose it was rendered from
+		for (int i = 0; i < 4; i++) rawHMDQuat[i] = floats[18 + i];
+		for (int i = 0; i < 3; i++) rawHMDPos[i] = floats[22 + i];
+		hasRawHMD = (rawHMDQuat[0] * rawHMDQuat[0] + rawHMDQuat[1] * rawHMDQuat[1] + rawHMDQuat[2] * rawHMDQuat[2] + rawHMDQuat[3] * rawHMDQuat[3]) > 0.5f;
+
 		IPDVal = floats[25];
 		//FOVH = (floats[26] + 30.0f); // * 0.80f;
 		//FOVV = (floats[27] - 20.0f); // * 0.80f;
@@ -1741,4 +1746,20 @@ WinXrApi::~WinXrApi()
 			Logger::log << "Error deleting file: " << e.what() << std::endl;
 		}
 	}
+}
+
+bool WinXrApi::GetRenderedHeadPose(float orientation[4], float position[3], float& ipd, float& fovX, float& fovY)
+{
+	//Non-VR mode shows the window as a flat screen, which direct frames would replace
+	if (NonVRMode || !hasRawHMD) {
+		return false;
+	}
+	for (int i = 0; i < 4; i++) orientation[i] = rawHMDQuat[i];
+	for (int i = 0; i < 3; i++) position[i] = rawHMDPos[i];
+	ipd = IPDVal;
+	//The same FOV the game window is shown at (the target FOV sent back over UDP), so the
+	//picture is the same size either way
+	fovX = fovVarE;
+	fovY = fovVarF;
+	return true;
 }

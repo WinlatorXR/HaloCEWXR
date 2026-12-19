@@ -270,6 +270,7 @@
     <ClCompile Include="UI\UITextButton.cpp" />
     <ClCompile Include="VR\WinXrApi.cpp" />
     <ClCompile Include="VR\WinXrApiUDP.cpp" />
+    <ClCompile Include="VR\WxrDirect.cpp" />
     <ClCompile Include="WeaponHandler.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -316,6 +317,7 @@
     <ClInclude Include="VR\IVR.h" />
     <ClInclude Include="VR\WinXrApi.h" />
     <ClInclude Include="VR\WinXrApiUDP.h" />
+    <ClInclude Include="VR\WxrDirect.h" />
     <ClInclude Include="WeaponHandler.h" />
   </ItemGroup>
   <ItemGroup>

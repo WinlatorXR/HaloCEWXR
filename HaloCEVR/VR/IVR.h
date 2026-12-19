@@ -65,4 +65,8 @@ public:
 
 	//Based on code by TheKrisSodroski, modified for simpler haptics handled by WinlatorXR instead
 	virtual void SendHapticVibration(float lControllerStrength, float rControllerStrength) = 0;
+
+	//WinlatorXR direct frames: the raw XrAPI head pose this frame was rendered with, and the FOV
+	//the image covers in degrees. False when there is none to give (Non-VR mode, no tracking yet)
+	virtual bool GetRenderedHeadPose(float orientation[4], float position[3], float& ipd, float& fovX, float& fovY) { return false; }
 };

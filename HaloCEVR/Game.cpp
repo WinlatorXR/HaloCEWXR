@@ -16,6 +16,7 @@
 #else
 #include "VR/WinXrApi.h"
 #endif
+#include "VR/WxrDirect.h"
 
 #if USE_PROFILER
 #include <algorithm>
@@ -748,6 +749,39 @@ void Game::PostDrawFrame(struct Renderer* renderer, float deltaTime)
 			}
 
 			Helpers::GetDirect3DDevice9()->StretchRect(vr->GetRenderSurface(eye), nullptr, Helpers::GetRenderTargets()[0].renderSurface, &destRect, D3DTEXF_LINEAR);
+		}
+
+		//WinlatorXR direct frames: the window picture just finished above goes to the headset as
+		//it is, with the head pose it was rendered from. Taking it from the window keeps the HUD,
+		//scope and SBS layout exactly as they are shown without direct frames. Nothing happens
+		//here when WinlatorXR can't take direct frames, and the window is shown as before
+		WxrDirect::Pose pose;
+		if (vr->GetRenderedHeadPose(pose.orientation, pose.position, pose.ipd, pose.fovX, pose.fovY))
+		{
+			IDirect3DDevice9* device = Helpers::GetDirect3DDevice9();
+			IDirect3DSurface9* window = Helpers::GetRenderTargets()[0].renderSurface;
+			const int width = Helpers::GetRenderTargets()[0].width;
+			const int height = Helpers::GetRenderTargets()[0].height;
+
+			if (bEnableSBSRendering)
+			{
+				const int leftHalf[4] = { 0, 0, width / 2, height };
+				const int rightHalf[4] = { width / 2, 0, width - width / 2, height };
+				WxrDirect::SubmitEye(device, 0, window, leftHalf, pose);
+				WxrDirect::SubmitEye(device, 1, window, rightHalf, pose);
+			}
+			else if (bEnableAltEyeRendering)
+			{
+				//AER: only the eye drawn this frame; the other keeps its last image
+				WxrDirect::SubmitEye(device, bAltEyeRender ? 1 : 0, window, nullptr, pose);
+			}
+			else
+			{
+				//Mono: one middle view, shown to both eyes
+				pose.ipd = 0.0f;
+				WxrDirect::SubmitEye(device, 0, window, nullptr, pose);
+			}
+			WxrDirect::Present();
 		}
 	}
 

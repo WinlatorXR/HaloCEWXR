@@ -1,6 +1,7 @@
 #include "IDirect3DDevice9ExWrapper.h"
 #include "../Logger.h"
 #include "../Game.h"
+#include "../VR/WxrDirect.h"
 
 HRESULT __stdcall IDirect3DDevice9ExWrapper::QueryInterface(REFIID riid, void** ppvObj)
 {
@@ -89,6 +90,8 @@ HRESULT __stdcall IDirect3DDevice9ExWrapper::Reset(D3DPRESENT_PARAMETERS* pPrese
 		pPresentationParameters->BackBufferWidth = Game::instance.backBufferWidth;
 		pPresentationParameters->BackBufferHeight = Game::instance.backBufferHeight;
 	}
+	//Direct frames hold a D3DPOOL_DEFAULT surface, which a Reset needs released
+	WxrDirect::Shutdown();
 	return Real->Reset(pPresentationParameters);
 }
 
@@ -709,6 +712,7 @@ HRESULT __stdcall IDirect3DDevice9ExWrapper::CreateDepthStencilSurfaceEx(UINT Wi
 
 HRESULT __stdcall IDirect3DDevice9ExWrapper::ResetEx(D3DPRESENT_PARAMETERS* pPresentationParameters, D3DDISPLAYMODEEX* pFullscreenDisplayMode)
 {
+	WxrDirect::Shutdown();
 	return Real->ResetEx(pPresentationParameters, pFullscreenDisplayMode);
 }
 

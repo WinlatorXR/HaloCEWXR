@@ -95,6 +95,7 @@ public:
 	float NonVRScaleViewAng = 2.0f;
 	bool IsImmersiveMode = true;
 	bool flipThumbsticks = false;
+	bool GetRenderedHeadPose(float orientation[4], float position[3], float& ipd, float& fovX, float& fovY);
 	// End Interface IVR
 	~WinXrApi();
 
@@ -220,6 +221,11 @@ protected:
 
 	std::string hmdMake;
 	std::string hmdModel;
+
+	//The HMD values of the latest packet as WinlatorXR sent them, for direct frames
+	float rawHMDQuat[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+	float rawHMDPos[3] = { 0.0f, 0.0f, 0.0f };
+	bool hasRawHMD = false;
 
 	//FOV Horizontal and Vertical values adjustments:
 	// FOVH = (fovVarA * xr_FOVH) + fovVarB
