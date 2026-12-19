@@ -42,7 +42,7 @@ Thanks to MasoElCaveman for fixing multiplayer in their [Pull Request](https://g
 * Do not copy the Windows DLLs listed below into an ARM container: Wine's own ARM builds of ws2_32, ws2help and webservices must stay in place
 * In the Halo shortcut, set "DirectX 1–7 Emulation" to Dd7To9. With D7VK, Halo stops at start-up with "Cannot allocate required memory"
 * Custom screen size 1400x1400 (2800x1400 for SBS 3D). The Box64 preset does not apply to ARM containers
-* The d3d9.dll from V1.5 leaves Halo on its loading screen in these containers, with the intro sound repeating; this branch's build starts
+* Use exactly 1400x1400: at 1800x1800 Halo stays on its loading screen with the music repeating
 
 ## WinlatorXR direct frames
 
