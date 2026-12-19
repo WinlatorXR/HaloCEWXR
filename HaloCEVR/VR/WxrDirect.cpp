@@ -39,16 +39,16 @@ namespace
 		}
 		bTriedLoad = true;
 
-		//A copy beside halo.exe first, by its full path: loaded by name, Wine prefers the one
-		//built into WinlatorXR's Wine, which may be older than the copy
+		//Wine always takes the wxr_mod.dll built into WinlatorXR's Wine, even for a copy loaded by
+		//full path, so a newer helper to try before Wine has it sits beside halo.exe as wxr_mod_dev.dll
 		char path[MAX_PATH];
 		HMODULE module = nullptr;
-		if (GetModuleFileNameA(NULL, path, MAX_PATH - 12))
+		if (GetModuleFileNameA(NULL, path, MAX_PATH - 16))
 		{
 			char* slash = strrchr(path, '\\');
 			if (slash)
 			{
-				strcpy_s(slash + 1, MAX_PATH - (slash + 1 - path), "wxr_mod.dll");
+				strcpy_s(slash + 1, MAX_PATH - (slash + 1 - path), "wxr_mod_dev.dll");
 				if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES)
 				{
 					module = LoadLibraryA(path);
