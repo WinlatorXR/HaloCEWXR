@@ -18,12 +18,14 @@ namespace
 	typedef int(__cdecl* PFN_Present)(void);
 	typedef void(__cdecl* PFN_Shutdown)(void);
 	typedef void(__cdecl* PFN_EyeFromHmd)(const float*, const float*, float, float, float, int, wxr_mod_eye*);
+	typedef const char*(__cdecl* PFN_Status)(void);
 
 	PFN_Init9 pInit9;
 	PFN_SubmitEye9 pSubmitEye9;
 	PFN_Present pPresent;
 	PFN_Shutdown pShutdown;
 	PFN_EyeFromHmd pEyeFromHmd;
+	PFN_Status pStatus; //optional: older helpers have none
 
 	bool bTriedLoad = false;
 	bool bTriedInit = false;
@@ -88,6 +90,7 @@ namespace
 		pPresent = (PFN_Present)GetProcAddress(module, "WxrModPresent");
 		pShutdown = (PFN_Shutdown)GetProcAddress(module, "WxrModShutdown");
 		pEyeFromHmd = (PFN_EyeFromHmd)GetProcAddress(module, "WxrModEyeFromHmd");
+		pStatus = (PFN_Status)GetProcAddress(module, "WxrModStatus");
 		if (!pInit9 || !pSubmitEye9 || !pPresent || !pShutdown || !pEyeFromHmd)
 		{
 			Logger::log << "[WxrDirect] this wxr_mod.dll has no D3D9 support: using the game window" << std::endl;
@@ -104,7 +107,11 @@ void WxrDirect::SubmitEye(IDirect3DDevice9* device, int eye, IDirect3DSurface9* 
 	{
 		bTriedInit = true;
 		bReady = Load() && pInit9(device);
-		Logger::log << "[WxrDirect] direct frames " << (bReady ? "available" : "not available (tick box off, or no bridge in this Wine build)") << std::endl;
+		Logger::log << "[WxrDirect] direct frames " << (bReady ? "available" : "not available") << std::endl;
+		if (!bReady && pStatus)
+		{
+			Logger::log << "[WxrDirect] reason: " << pStatus() << std::endl;
+		}
 	}
 	if (!bReady || !surface)
 	{
