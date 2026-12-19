@@ -131,6 +131,8 @@ void WinXrApiUDP::SendData(std::string sendData)
 			return;
 		}
 
+		lastSent = sendData;
+
 		targetAddress.sin_family = AF_INET;
 		targetAddress.sin_port = htons(udpSendPort);
 		inet_pton(AF_INET, "127.0.0.1", &targetAddress.sin_addr);
@@ -168,7 +170,24 @@ void WinXrApiUDP::KillReceiver()
 
 std::string WinXrApiUDP::GetRetData() {
 	std::unique_lock<std::mutex> lock(mtx);
-	cv.wait(lock, [this] { return !retData.empty(); });
+	//WinlatorXR only starts sending once it has the mode packet, and it may not be listening yet when
+	//the first one goes out, so keep sending the last one until tracking arrives
+	bool logged = false;
+	while (!cv.wait_for(lock, std::chrono::milliseconds(250), [this] { return !retData.empty(); }))
+	{
+		if (!logged)
+		{
+			Logger::log << "[WinXrUDP] No tracking from WinlatorXR yet, sending the mode packet again" << std::endl;
+			logged = true;
+		}
+		std::string resend = lastSent;
+		lock.unlock();
+		if (!resend.empty())
+		{
+			SendData(resend);
+		}
+		lock.lock();
+	}
 	return retData;
 }
 

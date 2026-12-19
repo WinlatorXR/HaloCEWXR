@@ -29,6 +29,7 @@ private:
 	int udpSendSocket;
 	std::thread udpReadThread;
 	std::string retData;
+	std::string lastSent;
 	std::mutex mtx;
 	std::condition_variable cv;
 };
