@@ -36,20 +36,7 @@ namespace
 	bool bSubmitted = false;
 	int lastShown = -1;
 
-	//Diagnostics: frame rate and the time spent in the helper, logged every 5 seconds
-	LARGE_INTEGER statStart, statFreq;
-	double statHelperSeconds = 0.0;
-	int statFrames = 0;
 	bool bLoggedFov = false;
-
-	double Seconds(const LARGE_INTEGER& from, const LARGE_INTEGER& to)
-	{
-		if (statFreq.QuadPart == 0)
-		{
-			QueryPerformanceFrequency(&statFreq);
-		}
-		return static_cast<double>(to.QuadPart - from.QuadPart) / static_cast<double>(statFreq.QuadPart);
-	}
 
 	bool Load()
 	{
@@ -130,43 +117,19 @@ void WxrDirect::SubmitEye(IDirect3DDevice9* device, int eye, IDirect3DSurface9* 
 
 	wxr_mod_eye out;
 	pEyeFromHmd(pose.orientation, pose.position, pose.ipd, pose.fovX, pose.fovY, eye, &out);
-	LARGE_INTEGER before, after;
-	QueryPerformanceCounter(&before);
 	pSubmitEye9(eye, surface, reinterpret_cast<const int32_t*>(rect), &out);
-	QueryPerformanceCounter(&after);
-	statHelperSeconds += Seconds(before, after);
 	bSubmitted = true;
 }
 
 bool WxrDirect::Present()
 {
-	LARGE_INTEGER now;
-	QueryPerformanceCounter(&now);
-	if (statFrames == 0)
-	{
-		statStart = now;
-	}
-	statFrames++;
-	const double elapsed = Seconds(statStart, now);
-	if (elapsed >= 5.0)
-	{
-		Logger::log << "[WxrDirect] " << ((statFrames - 1) / elapsed) << " fps, " << (statHelperSeconds * 1000.0 / (statFrames - 1)) << " ms a frame in the helper" << (bReady ? "" : " (not in use)") << std::endl;
-		statStart = now;
-		statFrames = 1;
-		statHelperSeconds = 0.0;
-	}
-
 	if (!bReady || !bSubmitted)
 	{
 		return false;
 	}
 	bSubmitted = false;
 
-	LARGE_INTEGER before, after;
-	QueryPerformanceCounter(&before);
 	int shown = pPresent();
-	QueryPerformanceCounter(&after);
-	statHelperSeconds += Seconds(before, after);
 	if (shown != lastShown)
 	{
 		Logger::log << "[WxrDirect] " << (shown ? "the headset is showing direct frames" : "the headset is showing the game window") << std::endl;
