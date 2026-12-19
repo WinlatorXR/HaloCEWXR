@@ -171,6 +171,11 @@ bool WxrDirect::Present()
 	return shown != 0;
 }
 
+bool WxrDirect::IsShowing()
+{
+	return bReady && lastShown == 1;
+}
+
 void WxrDirect::Shutdown()
 {
 	if (bReady)

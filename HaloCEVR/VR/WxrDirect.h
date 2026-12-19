@@ -31,6 +31,9 @@ namespace WxrDirect
 	// Sends what was submitted. Returns true while the headset is showing it
 	bool Present();
 
+	// Whether the headset showed the last frame sent
+	bool IsShowing();
+
 	// Before the device is Reset or released
 	void Shutdown();
 }

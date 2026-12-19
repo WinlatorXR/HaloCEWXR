@@ -772,6 +772,16 @@ void Game::PostDrawFrame(struct Renderer* renderer, float deltaTime)
 			pose.fovY = verticalFov * toDegrees;
 			pose.fovX = 2.0f * atanf(tanf(verticalFov / 2.0f) * eyeWidth / static_cast<float>(height)) * toDegrees;
 
+			//A change of mode starts direct frames again, or an eye the new mode no longer sends
+			//(the right one, going back to mono) would keep showing its last image
+			static int lastDirectMode = -1;
+			const int directMode = bEnableSBSRendering ? 2 : (bEnableAltEyeRendering ? 1 : 0);
+			if (lastDirectMode != -1 && directMode != lastDirectMode)
+			{
+				WxrDirect::Shutdown();
+			}
+			lastDirectMode = directMode;
+
 			if (bEnableSBSRendering)
 			{
 				const int leftHalf[4] = { 0, 0, width / 2, height };
@@ -781,8 +791,13 @@ void Game::PostDrawFrame(struct Renderer* renderer, float deltaTime)
 			}
 			else if (bEnableAltEyeRendering)
 			{
-				//AER: only the eye drawn this frame; the other keeps its last image
+				//AER: only the eye drawn this frame; the other keeps its last image. Once the headset
+				//takes direct frames AER goes off (it left one eye frozen there), from the next frame
 				WxrDirect::SubmitEye(device, bAltEyeRender ? 1 : 0, window, nullptr, pose);
+				if (WxrDirect::IsShowing())
+				{
+					bEnableAltEyeRendering = false;
+				}
 			}
 			else
 			{

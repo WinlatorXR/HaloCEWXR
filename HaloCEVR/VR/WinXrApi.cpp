@@ -1,6 +1,7 @@
 #include "WinXrApiUDP.h"
 #include <d3d9.h>
 #include "WinXrApi.h"
+#include "WxrDirect.h"
 #include "../Helpers/DX9.h"
 #include "../Helpers/RenderTarget.h"
 #include "../Helpers/Camera.h"
@@ -1502,7 +1503,8 @@ void WinXrApi::PreDrawFrame(struct Renderer* renderer, float deltaTime)
 			R_A_Once = false;
 		}
 
-		if (toggleRenderMode && !Game::instance.bEnableSBSRendering) {
+		//Not under WinlatorXR direct frames: they take each eye as drawn, and AER there left one eye frozen
+		if (toggleRenderMode && !Game::instance.bEnableSBSRendering && !WxrDirect::IsShowing()) {
 			if (Game::instance.bEnableAltEyeRendering) {
 				Game::instance.bEnableAltEyeRendering = false;
 			}
