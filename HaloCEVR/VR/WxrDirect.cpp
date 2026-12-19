@@ -39,11 +39,34 @@ namespace
 		}
 		bTriedLoad = true;
 
-		HMODULE module = LoadLibraryA("wxr_mod.dll");
+		//A copy beside halo.exe first, by its full path: loaded by name, Wine prefers the one
+		//built into WinlatorXR's Wine, which may be older than the copy
+		char path[MAX_PATH];
+		HMODULE module = nullptr;
+		if (GetModuleFileNameA(NULL, path, MAX_PATH - 12))
+		{
+			char* slash = strrchr(path, '\\');
+			if (slash)
+			{
+				strcpy_s(slash + 1, MAX_PATH - (slash + 1 - path), "wxr_mod.dll");
+				if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES)
+				{
+					module = LoadLibraryA(path);
+				}
+			}
+		}
+		if (!module)
+		{
+			module = LoadLibraryA("wxr_mod.dll");
+		}
 		if (!module)
 		{
 			Logger::log << "[WxrDirect] wxr_mod.dll not found: using the game window" << std::endl;
 			return false;
+		}
+		if (GetModuleFileNameA(module, path, MAX_PATH))
+		{
+			Logger::log << "[WxrDirect] using " << path << std::endl;
 		}
 		pInit9 = (PFN_Init9)GetProcAddress(module, "WxrModInit9");
 		pSubmitEye9 = (PFN_SubmitEye9)GetProcAddress(module, "WxrModSubmitEye9");
